@@ -5,24 +5,32 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 repository = "https://github.com/AngeloKwakye/suzzai"
 publish = false
 
 [workspace.dependencies]
 anyhow = "1"
+argon2 = "0.6"
 axum = "0.8"
+axum-extra = { version = "0.12", features = ["cookie"] }
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
+rand = "0.10"
 rust-embed = { version = "8", features = ["mime-guess"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate"] }
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate", "chrono", "json", "uuid"] }
+suzzai-core = { path = "crates/suzzai-core" }
 suzzai-db = { path = "crates/suzzai-db" }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "time", "io-util"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time", "io-util"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["set-header", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["serde"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -36,3 +44,7 @@ expect_used = "warn"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Password hashing is unusably slow without optimization.
+[profile.dev.package."*"]
+opt-level = 2

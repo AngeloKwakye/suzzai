@@ -18,7 +18,9 @@ trap cleanup EXIT
 compose up --build --detach --wait --wait-timeout 90 server
 
 curl -fsS "$base/api/v1/health/ready" | grep -q '"status":"ok"'
-page=$(curl -fsS "$base/")
+# A new installation asks the first visitor to create an account.
+curl -fsS -o /dev/null -w '%{redirect_url}' "$base/" | grep -q '/register$'
+page=$(curl -fsS "$base/status")
 echo "$page" | grep -q '"component":"Status"'
 script=$(echo "$page" | grep -o '/assets/index-[^"]*\.js' | head -1)
 curl -fsS "$base$script" >/dev/null

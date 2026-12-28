@@ -11,7 +11,7 @@ Thank you for helping with suzzai. Bug reports, ideas, documentation and code ar
 
 For a large change, open an issue first so we can agree on the approach before you spend time on it.
 
-There is nothing to sign. Your contribution is covered by the project's [MIT license](LICENSE), and you keep the copyright to your work. suzzai also plans paid editions that build on this code, as [Editions](docs/EDITIONS.md) explains.
+There is nothing to sign. You keep the copyright to your work, and it is covered by the license of the part you change: [AGPL-3.0](LICENSE) for the server and dashboard, and MIT for `packages/`. Because we ask for no other rights, nobody, including us, can move your work into a closed product. [Editions](docs/EDITIONS.md) explains how paid features stay separate.
 
 ## Set up
 

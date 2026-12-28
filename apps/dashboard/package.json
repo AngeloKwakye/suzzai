@@ -2,7 +2,7 @@
   "name": "@suzzai/dashboard",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,10 +13,12 @@
   },
   "dependencies": {
     "@inertiajs/vue3": "^3.12.0",
+    "vael-form": "^0.0.10",
     "vael-ui": "^0.6.1",
     "vue": "^3.5.48"
   },
   "devDependencies": {
+    "@inertiajs/core": "^3.12.0",
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",

@@ -1,6 +1,6 @@
 import { createInertiaApp } from "@inertiajs/vue3";
 import { createApp, h, type DefineComponent } from "vue";
-import AppLayout from "./AppLayout.vue";
+import AppRoot from "./components/AppRoot.vue";
 import "./style.css";
 
 const pages = import.meta.glob<{ default: DefineComponent }>(
@@ -17,7 +17,7 @@ void createInertiaApp({
     return (await load()).default;
   },
   setup({ el, App, props, plugin }) {
-    createApp({ render: () => h(AppLayout, () => h(App, props)) })
+    createApp({ render: () => h(AppRoot, () => h(App, props)) })
       .use(plugin)
       .mount(el);
   },

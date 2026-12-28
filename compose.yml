@@ -8,6 +8,8 @@ x-suzzai: &suzzai
   environment:
     SUZZAI_DATABASE_URL: postgres://suzzai:${POSTGRES_PASSWORD:?copy .env.example to .env and set it}@postgres:5432/suzzai
     SUZZAI_LOG: ${SUZZAI_LOG:-info}
+    SUZZAI_PUBLIC_URL: ${SUZZAI_PUBLIC_URL:-http://localhost:8080}
+    SUZZAI_REGISTRATION: ${SUZZAI_REGISTRATION:-invite}
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]

@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { router } from "@inertiajs/vue3";
+import { Button, Card, Field, Input, Tag, confirmAction } from "vael-ui";
+import { computed, ref } from "vue";
+import AppShell from "../components/AppShell.vue";
+import FormDialog from "../components/FormDialog.vue";
+import SecretDialog from "../components/SecretDialog.vue";
+import { canManage, formatDate, frameworkLabel } from "../format";
+import type { ApiKey, Application, Environment, Organization } from "../types";
+import { useServerForm } from "../useServerForm";
+
+const props = defineProps<{
+  organization: Organization;
+  application: Application;
+  environments: Environment[];
+}>();
+
+const base = computed(
+  () => `/orgs/${props.organization.slug}/applications/${props.application.id}`,
+);
+const manages = computed(() => canManage(props.organization.role));
+
+const addingEnvironment = ref(false);
+const environmentForm = useServerForm(
+  () => `${base.value}/environments`,
+  { name: "" },
+  () => (addingEnvironment.value = false),
+);
+const { name: environmentName } = environmentForm.model;
+
+function addEnvironment() {
+  environmentForm.reset();
+  addingEnvironment.value = true;
+}
+
+const keyEnvironment = ref<Environment>();
+const creatingKey = ref(false);
+const newKey = ref<string>();
+const keyForm = useServerForm(
+  () => `${base.value}/environments/${keyEnvironment.value?.id}/keys`,
+  { name: "" },
+  (page) => {
+    creatingKey.value = false;
+    const { apiKey } = page.flash as { apiKey?: string };
+    newKey.value = apiKey;
+  },
+);
+const { name: keyName } = keyForm.model;
+
+function createKey(environment: Environment) {
+  keyForm.reset();
+  keyEnvironment.value = environment;
+  creatingKey.value = true;
+}
+
+async function revoke(key: ApiKey) {
+  const { result } = confirmAction({
+    title: `Revoke “${key.name}”?`,
+    description:
+      "Applications using this key stop reporting immediately. You can't undo this.",
+    confirmLabel: "Revoke key",
+    variant: "danger",
+  });
+  if (await result) {
+    router.delete(`${base.value}/keys/${key.id}`, { preserveScroll: true });
+  }
+}
+
+function keyDetails(key: ApiKey) {
+  if (key.revoked_at) return `Revoked ${formatDate(key.revoked_at)}`;
+  const used = key.last_used_at
+    ? `last used ${formatDate(key.last_used_at)}`
+    : "never used";
+  return `Created ${formatDate(key.created_at)}, ${used}`;
+}
+</script>
+
+<template>
+  <AppShell
+    :title="application.name"
+    :description="frameworkLabel(application.framework)"
+  >
+    <template v-if="manages" #actions>
+      <Button variant="secondary" @click="addEnvironment">
+        New environment
+      </Button>
+    </template>
+
+    <Card
+      v-for="environment in environments"
+      :key="environment.id"
+      :title="environment.name"
+    >
+      <ul v-if="environment.keys.length" class="rows">
+        <li v-for="key in environment.keys" :key="key.id">
+          <div>
+            {{ key.name }} <code>{{ key.hint }}…</code>
+            <p class="muted">{{ keyDetails(key) }}</p>
+          </div>
+          <Tag v-if="key.revoked_at">Revoked</Tag>
+          <Button
+            v-else-if="manages"
+            variant="outline"
+            size="sm"
+            :aria-label="`Revoke ${key.name}`"
+            @click="revoke(key)"
+          >
+            Revoke
+          </Button>
+        </li>
+      </ul>
+      <p v-else class="muted">
+        No SDK keys yet. An application needs one to send events.
+      </p>
+      <template v-if="manages" #footer>
+        <Button
+          size="sm"
+          variant="secondary"
+          :aria-label="`Create key for ${environment.name}`"
+          @click="createKey(environment)"
+        >
+          Create key
+        </Button>
+      </template>
+    </Card>
+
+    <FormDialog
+      v-model:open="addingEnvironment"
+      title="New environment"
+      submit-label="Create environment"
+      :submitting="environmentForm.submitting.value"
+      @submit="environmentForm.handleSubmit"
+    >
+      <Field
+        label="Name"
+        description="For example, staging"
+        :error="environmentForm.errors.name"
+      >
+        <Input
+          v-model="environmentName"
+          v-bind="environmentForm.attrs.name"
+          autocomplete="off"
+        />
+      </Field>
+    </FormDialog>
+
+    <FormDialog
+      v-model:open="creatingKey"
+      :title="`New key for ${keyEnvironment?.name}`"
+      submit-label="Create key"
+      :submitting="keyForm.submitting.value"
+      @submit="keyForm.handleSubmit"
+    >
+      <Field
+        label="Name"
+        description="Says where the key is used, for example web servers"
+        :error="keyForm.errors.name"
+      >
+        <Input
+          v-model="keyName"
+          v-bind="keyForm.attrs.name"
+          autocomplete="off"
+        />
+      </Field>
+    </FormDialog>
+
+    <SecretDialog
+      v-model="newKey"
+      title="Copy your key now"
+      description="You can't see it again after closing this window."
+      label="SDK key"
+    />
+  </AppShell>
+</template>

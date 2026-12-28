@@ -5,14 +5,17 @@ use std::sync::Arc;
 use axum::{
     Json,
     extract::{FromRequestParts, OriginalUri},
-    http::{HeaderMap, Method, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Response},
 };
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::{ApiError, AppState};
 
+/// Carries form errors across the redirect back to the form.
+const ERRORS_COOKIE: &str = "suzzai_errors";
 const PAGE_PLACEHOLDER: &str = "<!--inertia-page-->";
 
 /// The HTML document pages load into, and the asset version it belongs to.
@@ -34,13 +37,17 @@ impl Shell {
 }
 
 /// Extract this in a handler, then call [`Inertia::render`].
+#[derive(Clone)]
 pub struct Inertia {
     shell: Shell,
     url: String,
     is_inertia: bool,
     partial: Option<Partial>,
+    errors: Option<Value>,
+    flash: Map<String, Value>,
 }
 
+#[derive(Clone)]
 struct Partial {
     component: String,
     only: Option<Vec<String>>,
@@ -108,6 +115,8 @@ impl FromRequestParts<AppState> for Inertia {
             url,
             is_inertia,
             partial: Partial::from_headers(headers),
+            errors: read_errors(headers),
+            flash: Map::new(),
         })
     }
 }
@@ -116,11 +125,25 @@ impl FromRequestParts<AppState> for Inertia {
 struct Page<'a> {
     component: &'a str,
     props: Map<String, Value>,
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    flash: Map<String, Value>,
     url: &'a str,
     version: &'a str,
 }
 
 impl Inertia {
+    /// Sets the address the browser shows, for a page rendered by a POST.
+    pub fn at(mut self, url: String) -> Self {
+        self.url = url;
+        self
+    }
+
+    /// Adds data the client shows once and keeps out of the browser history.
+    pub fn flash(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.flash.insert(name.to_owned(), value.into());
+        self
+    }
+
     /// Responds with a page component and its props. `props` must serialize to
     /// a JSON object.
     pub fn render(self, component: &str, props: impl Serialize) -> Response {
@@ -133,37 +156,70 @@ impl Inertia {
             props.retain(|name, _| partial.wants(name));
         }
         // The client expects `errors` on every page.
-        props
-            .entry("errors")
-            .or_insert_with(|| Value::Object(Map::new()));
+        let has_errors = self.errors.is_some();
+        props.insert(
+            "errors".to_owned(),
+            self.errors.unwrap_or_else(|| Value::Object(Map::new())),
+        );
 
         let page = Page {
             component,
             props,
+            flash: self.flash,
             url: &self.url,
             version: &self.shell.version,
         };
-        let headers = [
-            (header::VARY, "X-Inertia"),
-            (header::CACHE_CONTROL, "no-store"),
-        ];
-
-        if self.is_inertia {
-            return (headers, [("x-inertia", "true")], Json(page)).into_response();
-        }
-        match serde_json::to_string(&page) {
-            Ok(json) => (
-                headers,
-                Html(
-                    self.shell
+        let mut response = if self.is_inertia {
+            ([("x-inertia", "true")], Json(page)).into_response()
+        } else {
+            match serde_json::to_string(&page) {
+                Ok(json) => {
+                    let html = self
+                        .shell
                         .html
-                        .replacen(PAGE_PLACEHOLDER, &script(&json), 1),
-                ),
-            )
-                .into_response(),
-            Err(error) => props_error(component, &error.to_string()),
+                        .replacen(PAGE_PLACEHOLDER, &script(&json), 1);
+                    Html(html).into_response()
+                }
+                Err(error) => return props_error(component, &error.to_string()),
+            }
+        };
+        let headers = response.headers_mut();
+        headers.insert(header::VARY, HeaderValue::from_static("X-Inertia"));
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        if has_errors {
+            let mut expired = errors_cookie_with(String::new());
+            expired.make_removal();
+            if let Ok(value) = HeaderValue::from_str(&expired.to_string()) {
+                headers.append(header::SET_COOKIE, value);
+            }
         }
+        response
     }
+}
+
+/// Stores form errors for the next page to show.
+pub fn errors_cookie(errors: &impl Serialize) -> Cookie<'static> {
+    let json = serde_json::to_vec(errors).unwrap_or_default();
+    let value: String = json.iter().map(|b| format!("{b:02x}")).collect();
+    errors_cookie_with(value)
+}
+
+fn errors_cookie_with(value: String) -> Cookie<'static> {
+    Cookie::build((ERRORS_COOKIE, value))
+        .path("/")
+        .http_only(true)
+        .same_site(SameSite::Lax)
+        .build()
+}
+
+fn read_errors(headers: &HeaderMap) -> Option<Value> {
+    let jar = CookieJar::from_headers(headers);
+    let value = jar.get(ERRORS_COOKIE)?.value().as_bytes();
+    let json: Option<Vec<u8>> = value
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+        .collect();
+    serde_json::from_slice(&json?).ok().filter(Value::is_object)
 }
 
 /// Escaping `<` keeps text such as `</script>` in props from ending the tag.
@@ -191,14 +247,16 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::Settings;
 
     const HOSTILE: &str = "</script><script>alert(1)</script>";
 
     async fn request(headers: &[(&str, &str)]) -> (StatusCode, HeaderMap, String) {
-        let state = AppState {
-            db: suzzai_db::connect_lazy("postgres://127.0.0.1:1/none", 1).unwrap(),
-            shell: Shell::new("<body><!--inertia-page--></body>", "v1"),
-        };
+        let state = AppState::new(
+            suzzai_db::connect_lazy("postgres://127.0.0.1:1/none", 1).unwrap(),
+            Shell::new("<body><!--inertia-page--></body>", "v1"),
+            Settings::default(),
+        );
         let app = Router::new()
             .route(
                 "/page",

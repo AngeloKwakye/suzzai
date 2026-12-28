@@ -17,6 +17,9 @@ importers:
       '@inertiajs/vue3':
         specifier: ^3.12.0
         version: 3.12.0(vue@3.5.48(typescript@6.0.3))
+      vael-form:
+        specifier: ^0.0.10
+        version: 0.0.10(vue@3.5.48(typescript@6.0.3))
       vael-ui:
         specifier: ^0.6.1
         version: 0.6.1(vue@3.5.48(typescript@6.0.3))
@@ -24,6 +27,9 @@ importers:
         specifier: ^3.5.48
         version: 3.5.48(typescript@6.0.3)
     devDependencies:
+      '@inertiajs/core':
+        specifier: ^3.12.0
+        version: 3.12.0
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.8
@@ -299,6 +305,9 @@ packages:
 
   '@rolldown/pluginutils@1.1.2':
     resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
+
+  '@standard-schema/spec@1.1.0':
+    resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1095,6 +1104,15 @@ packages:
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
 
+  vael-form@0.0.10:
+    resolution: {integrity: sha512-l8uR882U03Gac/kuR2ftNeu9i477GOxRiQzjC1FroKg63HGbCUnrcGdyxUrCAhlfc2Pbu0S7U/0VwT25e7WO+g==}
+    peerDependencies:
+      '@nuxt/kit': ^3.15.0 || ^4.0.0
+      vue: ^3.5.0 || ^3.6.0-0
+    peerDependenciesMeta:
+      '@nuxt/kit':
+        optional: true
+
   vael-ui@0.6.1:
     resolution: {integrity: sha512-5IdW86VGu9UBuZ7PUpDWai6v7QK0dlOYo01LWrqveL1xj3vLVda+0VXKU69PgQlMdVVV/BPew4fExHlzRGVlQA==}
     peerDependencies:
@@ -1446,6 +1464,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.2': {}
+
+  '@standard-schema/spec@1.1.0': {}
 
   '@types/chai@5.2.3':
     dependencies:
@@ -2250,6 +2270,11 @@ snapshots:
       punycode: 2.3.1
 
   util-deprecate@1.0.2: {}
+
+  vael-form@0.0.10(vue@3.5.48(typescript@6.0.3)):
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      vue: 3.5.48(typescript@6.0.3)
 
   vael-ui@0.6.1(vue@3.5.48(typescript@6.0.3)):
     dependencies:

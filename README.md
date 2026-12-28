@@ -4,7 +4,7 @@ AI-assisted application monitoring and incident response that you can host yours
 
 suzzai will capture errors from your applications, group them into incidents, investigate them with an AI model you choose, and notify the right engineer. People stay in control: suzzai suggests fixes and never applies them itself.
 
-> **Status: early development.** The server, database migrations and a status page work. Accounts, SDKs, error capture, AI investigation and notifications are not built yet. See the [roadmap](docs/PRODUCT_ROADMAP.md).
+> **Status: early development.** You can create an account and an organization, invite people, register applications and issue SDK keys. The SDKs, error capture, AI investigation and notifications are not built yet. See the [roadmap](docs/PRODUCT_ROADMAP.md).
 
 ## Run it
 
@@ -15,7 +15,13 @@ cp .env.example .env    # then set POSTGRES_PASSWORD
 docker compose up --build --detach --wait server
 ```
 
-Open <http://localhost:8080>. If that port is taken, change `SUZZAI_PORT` in `.env`.
+Open <http://localhost:8080> and create the first account. After that, people need an invitation to join. If the port is taken, change `SUZZAI_PORT` and `SUZZAI_PUBLIC_URL` in `.env`.
+
+If someone forgets their password, give them a new one:
+
+```sh
+docker compose exec server suzzai reset-password person@example.com
+```
 
 ## How it is built
 
@@ -27,4 +33,9 @@ Contributions are welcome, and there is nothing to sign. [CONTRIBUTING.md](CONTR
 
 ## License
 
-[MIT](LICENSE). [Editions](docs/EDITIONS.md) lists what is open source and what is planned as a paid product.
+suzzai is open source, and you can host it yourself for free.
+
+- The server and dashboard are licensed under [AGPL-3.0](LICENSE). If you offer a modified version to others over a network, you must share your changes.
+- Everything in [`packages/`](packages), including the SDKs, is licensed under MIT, so you can install it in any application.
+
+[Editions](docs/EDITIONS.md) lists what is open source and what is planned as a paid product.
