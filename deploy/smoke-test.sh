@@ -1,0 +1,33 @@
+#!/bin/sh
+# Starts the self-hosted stack from an empty database and checks that it works.
+# Uses its own project name, so it never touches an existing installation.
+set -eu
+cd "$(dirname "$0")/.."
+
+export POSTGRES_PASSWORD=smoketest SUZZAI_BIND=127.0.0.1 SUZZAI_PORT="${SMOKE_PORT:-18080}"
+base="http://127.0.0.1:$SUZZAI_PORT"
+compose() { docker compose --env-file /dev/null -p suzzai-smoke -f compose.yml "$@"; }
+cleanup() {
+  status=$?
+  [ "$status" -eq 0 ] || compose logs --tail 50
+  compose down --volumes >/dev/null 2>&1
+  exit "$status"
+}
+trap cleanup EXIT
+
+compose up --build --detach --wait --wait-timeout 90 server
+
+curl -fsS "$base/api/v1/health/ready" | grep -q '"status":"ok"'
+page=$(curl -fsS "$base/")
+echo "$page" | grep -q '"component":"Status"'
+script=$(echo "$page" | grep -o '/assets/index-[^"]*\.js' | head -1)
+curl -fsS "$base$script" >/dev/null
+
+# Losing the database must make the server unready, not crash it.
+compose stop postgres >/dev/null
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/v1/health/ready")" = 503 ]
+curl -fsS "$base/api/v1/health/live" >/dev/null
+compose start --wait postgres >/dev/null
+curl -fsS "$base/api/v1/health/ready" >/dev/null
+
+echo "smoke test passed"

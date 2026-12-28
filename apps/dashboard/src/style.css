@@ -1,0 +1,15 @@
+@layer app-base, ui-components;
+
+@layer app-base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+    color: var(--ui-text);
+    background: var(--ui-surface);
+  }
+}
