@@ -2,68 +2,12 @@
 
 mod common;
 
-use axum::{
-    body::{Body, to_bytes},
-    http::{HeaderMap, Request, StatusCode, header},
-};
-use common::{Browser, OPEN, application, owner};
+use axum::http::{StatusCode, header};
+use common::{BATCH, EVENTS, event, set_up};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use suzzai_db::cleanup;
-use suzzai_server::{AppState, Settings, inertia::Shell, router, worker};
-use tower::ServiceExt;
-use uuid::Uuid;
-
-const EVENTS: &str = "/api/v1/ingest/events";
-const BATCH: &str = "/api/v1/ingest/batch";
-
-struct Sdk {
-    db: PgPool,
-    key: String,
-    settings: Settings,
-}
-
-impl Sdk {
-    async fn send(&self, path: &str, body: String) -> (StatusCode, HeaderMap, Value) {
-        let state = AppState::new(self.db.clone(), Shell::new("", "test"), self.settings);
-        let request = Request::post(path)
-            .header(header::AUTHORIZATION, format!("Bearer {}", self.key))
-            .body(Body::from(body))
-            .unwrap();
-        let response = router(state).oneshot(request).await.unwrap();
-        let (parts, body) = response.into_parts();
-        let body = to_bytes(body, 1 << 20).await.unwrap();
-        let body = serde_json::from_slice(&body).unwrap();
-        (parts.status, parts.headers, body)
-    }
-}
-
-/// An application at the returned path, with an SDK that can report to it.
-async fn set_up(db: &PgPool) -> (Browser, String, Sdk) {
-    let (mut ada, org) = owner(db, "ada").await;
-    let (app, environment) = application(&mut ada, &org).await;
-    let keys = format!("{app}/environments/{environment}/keys");
-    let reply = ada.post(&keys, json!({"name": "web"})).await;
-    let sdk = Sdk {
-        db: db.clone(),
-        key: reply.page["flash"]["apiKey"].as_str().unwrap().to_owned(),
-        settings: OPEN,
-    };
-    (ada, app, sdk)
-}
-
-fn event(message: &str) -> Value {
-    let example = include_str!("../../../packages/contracts/examples/valid/exception.json");
-    let mut event: Value = serde_json::from_str(example).unwrap();
-    event["event_id"] = json!(Uuid::from_bytes(rand_bytes()));
-    event["exception"]["message"] = json!(message);
-    event
-}
-
-fn rand_bytes() -> [u8; 16] {
-    let hash = suzzai_core::secret::Token::random().hash();
-    std::array::from_fn(|i| hash[i])
-}
+use suzzai_server::worker;
 
 async fn count(db: &PgPool, table: &'static str) -> i64 {
     let sql = match table {
@@ -86,8 +30,8 @@ async fn an_event_is_received_processed_and_shown_without_secrets(db: PgPool) {
         json!({"accepted": 1, "duplicates": 0, "rejected": []})
     );
 
-    assert!(worker::run_next(&db).await.unwrap());
-    assert!(!worker::run_next(&db).await.unwrap());
+    assert!(worker::run_next(&db, 7).await.unwrap());
+    assert!(!worker::run_next(&db, 7).await.unwrap());
     let environment = &ada.get(&app).await.page["props"]["environments"][0];
     assert!(environment["last_event_at"].is_string());
 
@@ -187,12 +131,12 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
 
     // A worker takes the job and dies. Nobody else gets it until its lock ends.
     assert!(suzzai_db::jobs::claim(&db).await.unwrap().is_some());
-    assert!(!worker::run_next(&db).await.unwrap());
+    assert!(!worker::run_next(&db, 7).await.unwrap());
     sqlx::query("UPDATE jobs SET locked_until = now()")
         .execute(&db)
         .await
         .unwrap();
-    assert!(worker::run_next(&db).await.unwrap());
+    assert!(worker::run_next(&db, 7).await.unwrap());
     assert_eq!(count(&db, "jobs").await, 0);
 
     // A job this version can't do is retried, then kept as failed.
@@ -201,9 +145,9 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
         .await
         .unwrap();
     for _ in 0..10 {
-        assert!(worker::run_next(&db).await.unwrap());
+        assert!(worker::run_next(&db, 7).await.unwrap());
         assert!(
-            !worker::run_next(&db).await.unwrap(),
+            !worker::run_next(&db, 7).await.unwrap(),
             "waits before trying again"
         );
         sqlx::query("UPDATE jobs SET run_at = now()")
@@ -211,7 +155,7 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
             .await
             .unwrap();
     }
-    assert!(!worker::run_next(&db).await.unwrap());
+    assert!(!worker::run_next(&db, 7).await.unwrap());
     let error: String =
         sqlx::query_scalar("SELECT last_error FROM jobs WHERE failed_at IS NOT NULL")
             .fetch_one(&db)

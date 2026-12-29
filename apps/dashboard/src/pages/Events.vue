@@ -10,6 +10,8 @@ const props = defineProps<{
   organization: Organization;
   application: Application;
   events: EventSummary[];
+  /** Set when only this issue's events are shown. */
+  issueId: string | null;
   more: boolean;
   isFirstPage: boolean;
 }>();
@@ -20,12 +22,21 @@ const application = computed(
 const base = computed(() => `${application.value}/events`);
 const older = computed(() => {
   const last = props.events.at(-1);
-  return props.more && last ? `${base.value}?before=${last.id}` : undefined;
+  if (!props.more || !last) return undefined;
+  const query = new URLSearchParams({ before: last.id });
+  if (props.issueId) query.set("issue", props.issueId);
+  return `${base.value}?${query}`;
 });
+const newest = computed(() =>
+  props.issueId ? `${base.value}?issue=${props.issueId}` : base.value,
+);
 </script>
 
 <template>
-  <AppShell title="Events" :description="props.application.name">
+  <AppShell
+    :title="issueId ? 'Events of one issue' : 'Events'"
+    :description="props.application.name"
+  >
     <template #actions>
       <Button :as="Link" :href="application" variant="secondary">
         Back to application
@@ -53,7 +64,7 @@ const older = computed(() => {
         <Button
           v-if="!isFirstPage"
           :as="Link"
-          :href="base"
+          :href="newest"
           variant="secondary"
           size="sm"
         >

@@ -4,6 +4,8 @@ mod account;
 mod applications;
 mod error;
 mod events;
+mod incidents;
+mod issues;
 mod members;
 mod organizations;
 
@@ -45,6 +47,15 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         )
         .route("/applications/{app}/events", get(events::index))
         .route("/applications/{app}/events/{event}", get(events::show))
+        .route("/applications/{app}/issues", get(issues::index))
+        .route("/incidents", get(incidents::index))
+        .route("/incidents/{incident}", get(incidents::show))
+        .route("/incidents/{incident}/status", post(incidents::set_status))
+        .route(
+            "/incidents/{incident}/severity",
+            post(incidents::set_severity),
+        )
+        .route("/incidents/{incident}/assignee", post(incidents::assign))
         .route("/members", get(members::index))
         .route(
             "/members/{user}",

@@ -14,7 +14,7 @@ Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worke
 | Path | Contents |
 |---|---|
 | `crates/suzzai-server` | HTTP server and the `suzzai` command. Also a library, so other binaries can extend it. |
-| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction |
+| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction, grouping, incident rules |
 | `crates/suzzai-db` | Database access, migrations and the job queue |
 | `apps/dashboard` | Vue 3 dashboard using Inertia and vael-ui |
 | `packages/` | Node.js and Laravel SDKs, and the event contract they share with the server |
@@ -38,7 +38,8 @@ Run `suzzai <command> --help` for the options and their environment variables.
 1. `ingest.rs` looks up the key, checks the limits, and validates and redacts each event.
 2. The event and a job to process it are saved in one transaction. The server responds only after that, so an accepted event can't be lost.
 3. A worker claims the job with `FOR UPDATE SKIP LOCKED`, so any number of workers can share the queue. If a worker dies, its job becomes available again after 5 minutes.
-4. A job that fails is retried with growing waits, 10 times at most. Processing the same event twice has no further effect.
+4. The worker adds the event to its issue, and opens or reopens an incident if needed. The issue stays locked meanwhile, so several workers can't open two incidents for it. [Issues and incidents](INCIDENTS.md) explains the rules.
+5. A job that fails is retried with growing waits, 10 times at most. Processing the same event twice has no further effect.
 
 The [telemetry specification](TELEMETRY_SPEC.md) describes the API.
 
@@ -63,6 +64,7 @@ Handlers state who may use them through their arguments:
 | | Owner | Admin | Member |
 |---|---|---|---|
 | View applications and members | Yes | Yes | Yes |
+| View and handle incidents | Yes | Yes | Yes |
 | Manage applications, environments and keys | Yes | Yes | No |
 | Invite, change and remove admins and members | Yes | Yes | No |
 | Invite, change and remove owners | Yes | No | No |
@@ -75,7 +77,7 @@ Handlers state who may use them through their arguments:
 ## Planned for V1
 
 ```text
-suzzai worker ──► grouping, incidents, AI investigation, notifications
+suzzai worker ──► AI investigation, notifications
 ```
 
 `suzzai-providers` will hold the AI, Slack and email adapters.

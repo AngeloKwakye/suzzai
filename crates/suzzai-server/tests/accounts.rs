@@ -92,6 +92,18 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
     .fetch_one(&db)
     .await
     .unwrap();
+    let incident: uuid::Uuid = sqlx::query_scalar(
+        "WITH s AS (
+             INSERT INTO issues (organization_id, environment_id, fingerprint, title,
+                                 first_seen_at, last_seen_at)
+             SELECT organization_id, id, '', 'x', now(), now() FROM environments
+             RETURNING organization_id, id
+         ) INSERT INTO incidents (organization_id, issue_id, severity)
+         SELECT organization_id, id, 'high' FROM s RETURNING id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
     let (_, bob) = join(&db, &mut ada, &org, "bob", "member").await;
     invite(&mut ada, &org, "carol", "member").await;
     let invitation = ada.get(&format!("{org}/members")).await.page["props"]["invitations"][0]["id"]
@@ -116,6 +128,23 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
             ("DELETE", format!("{app}/keys/{key}"), Value::Null),
             ("GET", format!("{app}/events"), Value::Null),
             ("GET", format!("{app}/events/{event}"), Value::Null),
+            ("GET", format!("{app}/issues"), Value::Null),
+            ("GET", format!("{base}/incidents/{incident}"), Value::Null),
+            (
+                "POST",
+                format!("{base}/incidents/{incident}/status"),
+                json!({"status": "resolved"}),
+            ),
+            (
+                "POST",
+                format!("{base}/incidents/{incident}/severity"),
+                json!({"severity": "low"}),
+            ),
+            (
+                "POST",
+                format!("{base}/incidents/{incident}/assignee"),
+                json!({"assignee_id": bob}),
+            ),
             (
                 "POST",
                 format!("{base}/members/{bob}"),
@@ -137,6 +166,7 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                     json!({"name": "x", "framework": "node"}),
                 ),
                 ("GET", format!("{org}/members"), Value::Null),
+                ("GET", format!("{org}/incidents"), Value::Null),
                 (
                     "POST",
                     format!("{org}/invitations"),
@@ -164,7 +194,7 @@ async fn snapshot(db: &PgPool) -> Vec<String> {
         "SELECT t::text FROM applications t UNION ALL SELECT t::text FROM environments t
          UNION ALL SELECT t::text FROM api_keys t UNION ALL SELECT t::text FROM invitations t
          UNION ALL SELECT t::text FROM organization_members t
-         UNION ALL SELECT t::text FROM events t",
+         UNION ALL SELECT t::text FROM events t UNION ALL SELECT t::text FROM incidents t",
     )
     .fetch_all(db)
     .await

@@ -19,7 +19,7 @@ To report a vulnerability, see the [security policy](../SECURITY.md).
 - **Redaction:** SDKs remove passwords, tokens, keys and card numbers before sending, and the server repeats it before storing. Shared test cases keep them in step.
 - **SDKs:** they never throw into the application, hold a limited number of events, use timeouts, and don't follow redirects, which could leak the key.
 - **Retention:** events are deleted after 30 days unless configured otherwise.
-- **Audit log:** changes to organizations, members, invitations, applications and keys are recorded in the same transaction as the change.
+- **Audit log:** changes to organizations, members, invitations, applications, keys and incidents are recorded in the same transaction as the change.
 
 ## Required before the related feature ships
 

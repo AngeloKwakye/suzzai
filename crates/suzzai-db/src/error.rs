@@ -6,6 +6,8 @@ pub enum Error {
     NotFound,
     #[error("already exists")]
     Duplicate,
+    #[error("not possible in the current state")]
+    Conflict,
     #[error("not allowed")]
     Forbidden,
     #[error("an organization must keep at least one owner")]

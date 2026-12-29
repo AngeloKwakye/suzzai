@@ -1,6 +1,6 @@
 /**
  * Checks a new suzzai installation from start to finish: creates an account
- * and SDK keys, makes the example applications fail, and reads the events back.
+ * and SDK keys, makes the example applications fail, and checks the events and incidents that result.
  *
  *   node examples/verify.mjs http://localhost:18080 express laravel
  *
@@ -92,6 +92,15 @@ async function processedEvents(application, count) {
   });
 }
 
+/** Waits until an application's unresolved incidents look as expected. */
+function incidentsOf(organization, application, isExpected) {
+  return waitFor(`the incidents of ${application}`, async () => {
+    const { props } = await visit(`${organization}/incidents?q=${application}`);
+    const { incidents } = props;
+    return incidents.length > 0 && isExpected(incidents) && incidents;
+  });
+}
+
 async function verifyIngestion(organization) {
   const { location, apiKey } = await createApplication(
     organization,
@@ -144,11 +153,16 @@ async function verifyExample(organization, name) {
   try {
     const site = `http://127.0.0.1:${port}`;
     await waitFor(name, async () => (await fetch(site)).ok);
-    for (const path of paths) {
-      assert.equal((await fetch(site + path)).status, 500);
-    }
-    const events = await processedEvents(location, expected.length);
-    assert.deepEqual(events.map((event) => event.title).sort(), expected);
+    const fail = async () => {
+      for (const path of paths) {
+        assert.equal((await fetch(site + path)).status, 500);
+      }
+    };
+    await fail();
+    await fail();
+    const events = await processedEvents(location, expected.length * 2);
+    const titles = new Set(events.map((event) => event.title));
+    assert.deepEqual([...titles].sort(), expected);
     for (const event of events) {
       const page = JSON.stringify(
         await visit(`${location}/events/${event.id}`),
@@ -156,6 +170,31 @@ async function verifyExample(organization, name) {
       assert(!page.includes("not-a-real"), "A secret reached the server");
       assert(page.includes("/{id}") || page.includes("/:id"));
     }
+
+    const incidents = await incidentsOf(organization, name, (list) =>
+      list.every((incident) => incident.occurrences === 2),
+    );
+    assert.equal(incidents.length, expected.length, "Repeats were not grouped");
+    for (const { id } of incidents) {
+      const { location } = await visit(
+        `${organization}/incidents/${id}/status`,
+        {
+          status: "resolved",
+          note: "Verified",
+        },
+      );
+      assert.equal(location, `${organization}/incidents/${id}`);
+    }
+    await fail();
+    const reopened = await incidentsOf(
+      organization,
+      name,
+      (list) => list.length === expected.length,
+    );
+    assert.deepEqual(
+      reopened.map(({ id }) => id).sort(),
+      incidents.map(({ id }) => id).sort(),
+    );
   } finally {
     child.kill();
   }

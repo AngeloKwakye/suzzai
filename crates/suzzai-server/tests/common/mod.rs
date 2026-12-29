@@ -7,12 +7,13 @@ use std::collections::BTreeMap;
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header},
+    http::{HeaderMap, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use suzzai_server::{AppState, Settings, inertia::Shell, router};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 pub const PASSWORD: &str = "correct horse battery";
 
@@ -183,4 +184,55 @@ pub async fn application(browser: &mut Browser, org: &str) -> (String, String) {
         reply.location,
         environment["id"].as_str().unwrap().to_owned(),
     )
+}
+
+pub const EVENTS: &str = "/api/v1/ingest/events";
+pub const BATCH: &str = "/api/v1/ingest/batch";
+
+pub struct Sdk {
+    pub db: PgPool,
+    pub key: String,
+    pub settings: Settings,
+}
+
+impl Sdk {
+    pub async fn send(&self, path: &str, body: String) -> (StatusCode, HeaderMap, Value) {
+        let state = AppState::new(self.db.clone(), Shell::new("", "test"), self.settings);
+        let request = Request::post(path)
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.key))
+            .body(Body::from(body))
+            .unwrap();
+        let response = router(state).oneshot(request).await.unwrap();
+        let (parts, body) = response.into_parts();
+        let body = to_bytes(body, 1 << 20).await.unwrap();
+        let body = serde_json::from_slice(&body).unwrap();
+        (parts.status, parts.headers, body)
+    }
+}
+
+/// An application at the returned path, with an SDK that can report to it.
+pub async fn set_up(db: &PgPool) -> (Browser, String, Sdk) {
+    let (mut ada, org) = owner(db, "ada").await;
+    let (app, environment) = application(&mut ada, &org).await;
+    let keys = format!("{app}/environments/{environment}/keys");
+    let reply = ada.post(&keys, json!({"name": "web"})).await;
+    let sdk = Sdk {
+        db: db.clone(),
+        key: reply.page["flash"]["apiKey"].as_str().unwrap().to_owned(),
+        settings: OPEN,
+    };
+    (ada, app, sdk)
+}
+
+pub fn event(message: &str) -> Value {
+    let example = include_str!("../../../../packages/contracts/examples/valid/exception.json");
+    let mut event: Value = serde_json::from_str(example).unwrap();
+    event["event_id"] = json!(Uuid::from_bytes(rand_bytes()));
+    event["exception"]["message"] = json!(message);
+    event
+}
+
+fn rand_bytes() -> [u8; 16] {
+    let hash = suzzai_core::secret::Token::random().hash();
+    std::array::from_fn(|i| hash[i])
 }

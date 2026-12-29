@@ -4,7 +4,7 @@ AI-assisted application monitoring and incident response that you can host yours
 
 suzzai will capture errors from your applications, group them into incidents, investigate them with an AI model you choose, and notify the right engineer. People stay in control: suzzai suggests fixes and never applies them itself.
 
-> **Status: early development.** You can invite people, register applications, and collect errors from Node.js and Laravel. Grouping errors into incidents, AI investigation and notifications are not built yet. See the [roadmap](docs/PRODUCT_ROADMAP.md).
+> **Status: early development.** You can invite people, register applications, collect errors from Node.js and Laravel, and handle them as incidents. AI investigation and notifications are not built yet. See the [roadmap](docs/PRODUCT_ROADMAP.md).
 
 ## Run it
 
@@ -18,6 +18,8 @@ docker compose up --build --detach --wait server worker
 Open <http://localhost:8080> and create the first account. After that, people need an invitation to join. If the port is taken, change `SUZZAI_PORT` and `SUZZAI_PUBLIC_URL` in `.env`.
 
 Then create an application and an SDK key, and add the SDK for [Node.js](packages/node-sdk) or [Laravel](packages/laravel-sdk) to your code. Other languages can use the [HTTP API](docs/TELEMETRY_SPEC.md). The SDKs aren't on npm or Packagist yet, so their guides explain how to use them from this repository.
+
+[Issues and incidents](docs/INCIDENTS.md) explains how errors are grouped and when an incident opens.
 
 If someone forgets their password, give them a new one:
 

@@ -48,11 +48,22 @@ it("shows what an event contains, as plain text", () => {
 });
 
 it("links to each event and to older ones", () => {
-  const props = { ...context, events: [event], more: true, isFirstPage: true };
+  const props = {
+    ...context,
+    events: [event],
+    issueId: null,
+    more: true,
+    isFirstPage: true,
+  };
   const wrapper = mount(Events, { props, global });
   const base = "/orgs/acme/applications/a1/events";
   const links = wrapper.findAll("a").map((link) => link.attributes("href"));
   expect(links).toContain(`${base}/e1`);
   expect(links).toContain(`${base}?before=e1`);
   expect(links).not.toContain(base);
+
+  const ofIssue = mount(Events, { props: { ...props, issueId: "s1" }, global });
+  expect(ofIssue.findAll("a").map((link) => link.attributes("href"))).toContain(
+    `${base}?before=e1&issue=s1`,
+  );
 });

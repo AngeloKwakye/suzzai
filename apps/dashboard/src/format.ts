@@ -1,4 +1,10 @@
-import type { Framework, Role, Severity } from "./types";
+import type {
+  Framework,
+  IncidentSeverity,
+  IncidentStatus,
+  Role,
+  Severity,
+} from "./types";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -38,3 +44,35 @@ export const frameworkLabel = (framework: Framework) =>
 
 export const canManage = (role: Role | undefined) =>
   role === "owner" || role === "admin";
+
+export const incidentSeverityItems: {
+  value: IncidentSeverity;
+  label: string;
+}[] = [
+  { value: "critical", label: "Critical" },
+  { value: "high", label: "High" },
+  { value: "medium", label: "Medium" },
+  { value: "low", label: "Low" },
+  { value: "informational", label: "Informational" },
+];
+
+export const incidentSeverityVariant = {
+  critical: "danger",
+  high: "danger",
+  medium: "warning",
+  low: "info",
+  informational: "muted",
+} as const satisfies Record<IncidentSeverity, string>;
+
+export const incidentStatus = {
+  open: { label: "Open", variant: "danger" },
+  acknowledged: { label: "Acknowledged", variant: "info" },
+  investigating: { label: "Investigating", variant: "info" },
+  resolved: { label: "Resolved", variant: "success" },
+  ignored: { label: "Ignored", variant: "muted" },
+} as const satisfies Record<IncidentStatus, { label: string; variant: string }>;
+
+const numberFormat = new Intl.NumberFormat();
+
+export const formatTimes = (count: number) =>
+  count === 1 ? "once" : `${numberFormat.format(count)} times`;
