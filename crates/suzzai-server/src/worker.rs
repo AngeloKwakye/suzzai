@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use chrono::TimeDelta;
 use suzzai_db::{
     PgPool, cleanup, events,
     jobs::{self, Job, Work},
@@ -16,13 +17,16 @@ const CLEANUP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 pub struct Settings {
     pub concurrency: u16,
     pub event_retention_days: u32,
+    /// How long after its resolution an incident reopens if the problem
+    /// returns. Later, a new one opens.
+    pub reopen_days: u32,
 }
 
 /// Works until `stop` becomes true, then finishes the jobs in progress.
 pub async fn run(db: PgPool, settings: Settings, stop: watch::Receiver<bool>) {
     let mut tasks = JoinSet::new();
     for _ in 0..settings.concurrency {
-        tasks.spawn(work(db.clone(), stop.clone()));
+        tasks.spawn(work(db.clone(), settings.reopen_days, stop.clone()));
     }
     tasks.spawn(clean_up(db, settings.event_retention_days, stop));
     while let Some(result) = tasks.join_next().await {
@@ -32,9 +36,9 @@ pub async fn run(db: PgPool, settings: Settings, stop: watch::Receiver<bool>) {
     }
 }
 
-async fn work(db: PgPool, mut stop: watch::Receiver<bool>) {
+async fn work(db: PgPool, reopen_days: u32, mut stop: watch::Receiver<bool>) {
     while !*stop.borrow() {
-        let wait = match run_next(&db).await {
+        let wait = match run_next(&db, reopen_days).await {
             Ok(true) => continue,
             Ok(false) => IDLE_WAIT,
             Err(error) => {
@@ -47,11 +51,11 @@ async fn work(db: PgPool, mut stop: watch::Receiver<bool>) {
 }
 
 /// Runs one job if any is due, and returns whether there was one.
-pub async fn run_next(db: &PgPool) -> suzzai_db::Result<bool> {
+pub async fn run_next(db: &PgPool, reopen_days: u32) -> suzzai_db::Result<bool> {
     let Some(job) = jobs::claim(db).await? else {
         return Ok(false);
     };
-    match perform(db, &job).await {
+    match perform(db, &job, reopen_days).await {
         Ok(()) => jobs::complete(db, &job).await?,
         Err(error) => {
             let again = jobs::retry_later(db, &job, &error).await?;
@@ -61,9 +65,12 @@ pub async fn run_next(db: &PgPool) -> suzzai_db::Result<bool> {
     Ok(true)
 }
 
-async fn perform(db: &PgPool, job: &Job) -> Result<(), String> {
+async fn perform(db: &PgPool, job: &Job, reopen_days: u32) -> Result<(), String> {
+    let window = TimeDelta::days(reopen_days.into());
     match job.work.as_ref().map_err(Clone::clone)? {
-        Work::ProcessEvent { id } => events::process(db, *id).await.map_err(|e| e.to_string()),
+        Work::ProcessEvent { id } => events::process(db, *id, window)
+            .await
+            .map_err(|e| e.to_string()),
     }
 }
 

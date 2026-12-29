@@ -10,20 +10,22 @@ use crate::{AppState, auth::InOrg, inertia::Inertia};
 #[derive(Deserialize)]
 pub struct Position {
     before: Option<Uuid>,
+    issue: Option<Uuid>,
 }
 
 pub async fn index(
     State(state): State<AppState>,
     InOrg { viewer, org }: InOrg,
     Path((_, id)): Path<(String, Uuid)>,
-    Query(Position { before }): Query<Position>,
+    Query(Position { before, issue }): Query<Position>,
     inertia: Inertia,
 ) -> PageResult {
     let (application, _) = applications::find(&state.db, &org, id).await?;
-    let (events, more) = events::list(&state.db, &org, id, before).await?;
+    let (events, more) = events::list(&state.db, &org, id, issue, before).await?;
     let props = json!({
         "application": application,
         "events": events,
+        "issueId": issue,
         "more": more,
         "isFirstPage": before.is_none(),
     });

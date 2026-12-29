@@ -21,6 +21,13 @@ const links = computed(() => {
         path.value === base || path.value.startsWith(`${base}/applications/`),
     },
     {
+      label: "Incidents",
+      href: `${base}/incidents`,
+      active:
+        path.value === `${base}/incidents` ||
+        path.value.startsWith(`${base}/incidents/`),
+    },
+    {
       label: "Members",
       href: `${base}/members`,
       active: path.value === `${base}/members`,

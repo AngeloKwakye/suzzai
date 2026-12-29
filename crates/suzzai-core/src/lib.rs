@@ -1,5 +1,6 @@
 //! Domain rules for suzzai, independent of storage and HTTP.
 
+pub mod incident;
 pub mod input;
 pub mod password;
 pub mod redact;

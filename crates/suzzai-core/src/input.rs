@@ -1,5 +1,6 @@
 //! Cleans and checks text that people type. Errors are ready to show them.
 
+const NOTE_MAX: usize = 2000;
 const NAME_MAX: usize = 80;
 const EMAIL_MAX: usize = 254;
 const PASSWORD_MIN: usize = 10;
@@ -40,6 +41,18 @@ pub fn new_password(value: &str) -> Result<(), &'static str> {
         ..PASSWORD_MIN => Err("Use at least 10 characters."),
         PASSWORD_MIN..=PASSWORD_MAX => Ok(()),
         _ => Err("Use 200 characters or fewer."),
+    }
+}
+
+/// An optional explanation. Line breaks are fine.
+pub fn note(value: &str) -> Result<&str, &'static str> {
+    let note = value.trim();
+    if note.chars().count() > NOTE_MAX {
+        Err("Use 2,000 characters or fewer.")
+    } else if note.contains('\0') {
+        Err("Remove the special characters.")
+    } else {
+        Ok(note)
     }
 }
 

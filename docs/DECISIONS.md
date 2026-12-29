@@ -109,3 +109,19 @@ Newest last. Add a new entry instead of rewriting an old one.
 **Why:** The queue may be what is broken, and queued events would mix with the application's jobs.
 
 **Cost:** If suzzai is unreachable, events from normal web requests are lost.
+
+## 15. Grouping by message and code location
+
+**Decision:** Group exceptions by type, message without its variable parts, and the first stack frame in the application's own code. The rules have a version, which is part of the result.
+
+**Why:** Line numbers and folders change with every release, and the same function may be reached in many ways, so using more of the stack trace would split one problem into many. Using the location alone would merge different problems in the same function.
+
+**Cost:** Unusual messages may still split or merge. Changing the rules starts new issues.
+
+## 16. When incidents open and reopen
+
+**Decision:** Errors and critical events open an incident, and warnings don't. A problem that returns within 7 days of its resolution reopens the same incident, and a later one opens a new incident. An issue has at most one unresolved incident, which the database enforces.
+
+**Why:** Reopening keeps the history of a failed fix together. After a longer time it is probably a new situation with its own timeline.
+
+**Details:** The server's receipt time decides, because clocks on other machines can be wrong.

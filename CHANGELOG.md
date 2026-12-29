@@ -15,6 +15,8 @@ This project follows [Semantic Versioning](https://semver.org).
 - An API that receives events, and `suzzai worker` to process them.
 - Node.js SDK with Express support, and Laravel SDK. Neither is published yet.
 - Pages that list an application's events and show their details.
+- Events with the same cause are grouped into issues.
+- Incidents that can be assigned, resolved and reopened, with a timeline.
 
 ### Changed
 

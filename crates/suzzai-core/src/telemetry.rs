@@ -1,5 +1,7 @@
 //! The event contract, `packages/contracts/schemas/telemetry-event-v1.json`.
 
+mod fingerprint;
+
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};

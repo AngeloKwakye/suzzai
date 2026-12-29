@@ -91,3 +91,49 @@ export interface EventDetail extends EventSummary {
     tags?: Record<string, string>;
   };
 }
+
+export type IncidentStatus =
+  "open" | "investigating" | "acknowledged" | "resolved" | "ignored";
+export type IncidentSeverity =
+  "critical" | "high" | "medium" | "low" | "informational";
+
+export interface Issue {
+  id: string;
+  environment: string;
+  title: string;
+  occurrences: number;
+  first_seen_at: string;
+  last_seen_at: string;
+  incident_id: string | null;
+  incident_status: IncidentStatus | null;
+}
+
+export interface Incident {
+  id: string;
+  title: string;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+  application_id: string;
+  application: string;
+  environment: string;
+  assignee_id: string | null;
+  assignee: string | null;
+  occurrences: number;
+  detected_at: string;
+  opened_at: string;
+  last_seen_at: string;
+}
+
+export interface Activity {
+  id: string;
+  /** Null when suzzai did it, or when the person's account is gone. */
+  actor: string | null;
+  created_at: string;
+  kind: string;
+  data: {
+    from?: string;
+    to?: string;
+    note?: string;
+    name?: string | null;
+  };
+}

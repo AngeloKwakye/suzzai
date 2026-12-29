@@ -77,6 +77,10 @@ enum Command {
         #[arg(long, env = "SUZZAI_EVENT_RETENTION_DAYS", default_value_t = 30,
               value_parser = clap::value_parser!(u32).range(1..))]
         event_retention_days: u32,
+        /// How many days after its resolution an incident reopens if the
+        /// problem returns. After that, a new incident opens.
+        #[arg(long, env = "SUZZAI_REOPEN_DAYS", default_value_t = 7)]
+        reopen_days: u32,
     },
     /// Apply pending database migrations, then exit.
     Migrate {
@@ -159,10 +163,12 @@ async fn main() -> anyhow::Result<()> {
             database,
             concurrency,
             event_retention_days,
+            reopen_days,
         } => {
             let settings = worker::Settings {
                 concurrency,
                 event_retention_days,
+                reopen_days,
             };
             let (stop, stopping) = tokio::sync::watch::channel(false);
             tokio::spawn(async move {

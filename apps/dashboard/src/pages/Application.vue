@@ -104,7 +104,10 @@ function keyDetails(key: ApiKey) {
   >
     <template #actions>
       <div class="actions">
-        <Button :as="Link" :href="`${base}/events`">View events</Button>
+        <Button :as="Link" :href="`${base}/issues`">View issues</Button>
+        <Button :as="Link" :href="`${base}/events`" variant="secondary">
+          View events
+        </Button>
         <Button v-if="manages" variant="secondary" @click="addEnvironment">
           New environment
         </Button>
