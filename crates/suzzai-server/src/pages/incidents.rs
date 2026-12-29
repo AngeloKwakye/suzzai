@@ -8,7 +8,11 @@ use suzzai_core::{
     incident::{Severity, Status},
     input,
 };
-use suzzai_db::{Error, events, incidents, organizations};
+use suzzai_db::{
+    Error, ai, events, incidents,
+    investigations::{self, Start},
+    organizations,
+};
 use uuid::Uuid;
 
 use super::{Form, PageError, PageResult, render};
@@ -79,6 +83,8 @@ pub async fn show(
         "incident": incident,
         // Missing once every event is past its retention period.
         "latestEvent": latest,
+        "investigations": investigations::list(&state.db, &org, id).await?,
+        "hasAi": ai::find(&state.db, &org).await?.is_some(),
         "activity": incidents::activity(&state.db, &org, id).await?,
         "members": organizations::members(&state.db, &org).await?,
     });
@@ -139,6 +145,24 @@ pub async fn assign(
 ) -> PageResult {
     incidents::assign(&state.db, &org, id, form.assignee_id).await?;
     Ok(to_incident(&org.slug, id))
+}
+
+/// Asks AI to investigate the incident. Any member may do so, up to the
+/// organization's daily limit.
+pub async fn investigate(
+    State(state): State<AppState>,
+    InOrg { org, .. }: InOrg,
+    Path((_, id)): Path<(String, Uuid)>,
+) -> PageResult {
+    let problem = match investigations::request(&state.db, &org, id).await? {
+        Start::Started | Start::AlreadyRunning => return Ok(to_incident(&org.slug, id)),
+        Start::NotConfigured => "Your organization has not set up an AI provider yet.",
+        Start::TurnedOff => "AI investigation is turned off for this environment.",
+        Start::LimitReached => {
+            "Your organization reached its limit of investigations for 24 hours."
+        }
+    };
+    Err(PageError::field("investigation", problem))
 }
 
 fn to_incident(slug: &str, id: Uuid) -> Response {

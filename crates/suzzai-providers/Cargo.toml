@@ -1,0 +1,22 @@
+[package]
+name = "suzzai-providers"
+description = "Connections from suzzai to other services"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anthropic.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+suzzai-core.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+
+[lints]
+workspace = true

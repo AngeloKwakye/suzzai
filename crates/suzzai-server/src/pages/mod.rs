@@ -1,6 +1,7 @@
 //! The dashboard's pages and the actions on them.
 
 mod account;
+mod ai;
 mod applications;
 mod error;
 mod events;
@@ -42,6 +43,10 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             post(applications::create_key),
         )
         .route(
+            "/applications/{app}/environments/{environment}/ai",
+            post(applications::set_ai_enabled),
+        )
+        .route(
             "/applications/{app}/keys/{key}",
             delete(applications::revoke_key),
         )
@@ -56,6 +61,11 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             post(incidents::set_severity),
         )
         .route("/incidents/{incident}/assignee", post(incidents::assign))
+        .route(
+            "/incidents/{incident}/investigations",
+            post(incidents::investigate),
+        )
+        .route("/ai", get(ai::show).post(ai::save).delete(ai::remove))
         .route("/members", get(members::index))
         .route(
             "/members/{user}",

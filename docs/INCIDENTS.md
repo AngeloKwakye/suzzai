@@ -43,4 +43,6 @@ Every member of the organization can assign an incident, change its severity and
 
 "Investigating" means that a person is working on it. Each change appears in the incident's timeline and in the audit log, with the name of the person who made it.
 
+suzzai can also ask an AI model for the probable cause. This doesn't change the incident's status. See [AI investigation](AI_INVESTIGATION.md).
+
 Incidents and their issues are kept after their events are deleted.

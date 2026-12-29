@@ -125,3 +125,37 @@ Newest last. Add a new entry instead of rewriting an old one.
 **Why:** Reopening keeps the history of a failed fix together. After a longer time it is probably a new situation with its own timeline.
 
 **Details:** The server's receipt time decides, because clocks on other machines can be wrong.
+
+## 17. Two ways to reach AI models
+
+**Decision:** Use Anthropic's Rust SDK for Claude, and one small adapter for OpenAI and every server that copies its chat completions API.
+
+**Why:** Two adapters cover hosted and local models. Claude gets its own because its structured output and handling of declined requests differ.
+
+**Cost:** Features that only one other provider offers are not used.
+
+## 18. One question instead of an agent
+
+**Decision:** Send the model one request with everything suzzai knows, and accept only an answer in a fixed format. The model gets no tools.
+
+**Why:** Costs stay predictable, text from attackers can't trigger actions, and small local models can take part.
+
+**Cost:** The model can't look for more data, such as source code.
+
+**Revisit when:** suzzai connects to GitHub or GitLab.
+
+## 19. Evidence is required
+
+**Decision:** Label the events in a prompt `E1`, `E2` and so on, and reject an answer that cites none of them.
+
+**Why:** Engineers need to check a claim, and models copy short labels more reliably than UUIDs.
+
+**Cost:** An otherwise useful answer without evidence is thrown away.
+
+## 20. The encryption key comes from the environment
+
+**Decision:** Encrypt API keys with a key from `SUZZAI_ENCRYPTION_KEY`, instead of creating one and saving it in the database.
+
+**Why:** A copy of the database alone must not reveal the API keys.
+
+**Cost:** One more setting to create and back up. suzzai starts without it, but then can't save API keys.

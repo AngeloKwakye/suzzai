@@ -5,7 +5,7 @@ suzzai is a modular monolith: one Rust binary and PostgreSQL.
 ## What exists now
 
 ```text
-Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worker
+Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worker ──► AI provider (optional)
                    ├─ /         dashboard pages (Inertia)
                    ├─ /assets   dashboard files embedded in the binary
                    └─ /api/v1   receives events, reports health
@@ -14,8 +14,9 @@ Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worke
 | Path | Contents |
 |---|---|
 | `crates/suzzai-server` | HTTP server and the `suzzai` command. Also a library, so other binaries can extend it. |
-| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction, grouping, incident rules |
+| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction, grouping, incident rules, AI prompt and answer checks, encryption |
 | `crates/suzzai-db` | Database access, migrations and the job queue |
+| `crates/suzzai-providers` | Connections to AI providers. Slack and email will follow. |
 | `apps/dashboard` | Vue 3 dashboard using Inertia and vael-ui |
 | `packages/` | Node.js and Laravel SDKs, and the event contract they share with the server |
 | `examples/` | Applications that use the SDKs, and the end-to-end check |
@@ -26,7 +27,7 @@ Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worke
 | Command | Purpose |
 |---|---|
 | `suzzai serve` | Run the API and dashboard |
-| `suzzai worker` | Run background jobs and delete expired data |
+| `suzzai worker` | Process events, run AI investigations and delete expired data |
 | `suzzai migrate` | Apply database migrations and exit |
 | `suzzai reset-password <email>` | Give a user a new random password and log them out everywhere |
 | `suzzai healthcheck` | Succeed if the local server is ready |
@@ -42,6 +43,16 @@ Run `suzzai <command> --help` for the options and their environment variables.
 5. A job that fails is retried with growing waits, 10 times at most. Processing the same event twice has no further effect.
 
 The [telemetry specification](TELEMETRY_SPEC.md) describes the API.
+
+### AI investigations
+
+1. When an incident opens or reopens, the worker saves an investigation and its job in the same transaction. A person can also ask for one.
+2. Separate tasks in the worker carry out investigations, two at a time. A slow model therefore never holds up events.
+3. `suzzai-db` collects what is known about the incident, and `suzzai-core` turns it into a prompt and a JSON schema for the answer.
+4. `suzzai-providers` sends them: to Claude with Anthropic's SDK, and to others through OpenAI's chat completions API.
+5. `suzzai-core` checks the answer and replaces the short names of the cited events with their real IDs. Only then is it saved and shown.
+
+[AI investigation](AI_INVESTIGATION.md) describes the rules and limits. If you change the prompt, the data in it or the schema, increase `PROMPT_VERSION`, which is saved with every investigation.
 
 ### Dashboard pages
 
@@ -64,8 +75,9 @@ Handlers state who may use them through their arguments:
 | | Owner | Admin | Member |
 |---|---|---|---|
 | View applications and members | Yes | Yes | Yes |
-| View and handle incidents | Yes | Yes | Yes |
+| View, handle and investigate incidents | Yes | Yes | Yes |
 | Manage applications, environments and keys | Yes | Yes | No |
+| Set up AI investigation | Yes | Yes | No |
 | Invite, change and remove admins and members | Yes | Yes | No |
 | Invite, change and remove owners | Yes | No | No |
 
@@ -77,7 +89,5 @@ Handlers state who may use them through their arguments:
 ## Planned for V1
 
 ```text
-suzzai worker ──► AI investigation, notifications
+suzzai worker ──► notifications by Slack and email
 ```
-
-`suzzai-providers` will hold the AI, Slack and email adapters.

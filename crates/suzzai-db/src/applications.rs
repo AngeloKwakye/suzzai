@@ -39,6 +39,8 @@ pub struct Environment {
     pub id: Uuid,
     pub name: String,
     pub last_event_at: Option<DateTime<Utc>>,
+    /// Whether AI may investigate its incidents.
+    pub ai_enabled: bool,
     pub keys: Vec<ApiKey>,
 }
 
@@ -99,8 +101,8 @@ pub async fn find(
     .bind(id)
     .fetch_one(pool)
     .await?;
-    let environments: Vec<(Uuid, String, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT id, name, last_event_at FROM environments
+    let environments: Vec<(Uuid, String, Option<DateTime<Utc>>, bool)> = sqlx::query_as(
+        "SELECT id, name, last_event_at, ai_enabled FROM environments
          WHERE organization_id = $1 AND application_id = $2 ORDER BY id",
     )
     .bind(org.organization_id)
@@ -119,10 +121,11 @@ pub async fn find(
     .await?;
     let environments = environments
         .into_iter()
-        .map(|(id, name, last_event_at)| Environment {
+        .map(|(id, name, last_event_at, ai_enabled)| Environment {
             id,
             name,
             last_event_at,
+            ai_enabled,
             keys: keys
                 .extract_if(.., |key| key.environment_id == id)
                 .collect(),
@@ -160,6 +163,35 @@ async fn insert_environment(
     .fetch_one(&mut *conn)
     .await?;
     record(conn, org, "environment.created", id, name).await
+}
+
+/// Allows AI to investigate an environment's incidents, or stops it.
+pub async fn set_ai_enabled(
+    pool: &PgPool,
+    org: &Membership,
+    application_id: Uuid,
+    environment_id: Uuid,
+    enabled: bool,
+) -> Result<()> {
+    let mut tx = pool.begin().await?;
+    let name: String = sqlx::query_scalar(
+        "UPDATE environments SET ai_enabled = $4
+         WHERE organization_id = $1 AND application_id = $2 AND id = $3 RETURNING name",
+    )
+    .bind(org.organization_id)
+    .bind(application_id)
+    .bind(environment_id)
+    .bind(enabled)
+    .fetch_one(&mut *tx)
+    .await?;
+    let action = if enabled {
+        "environment.ai_enabled"
+    } else {
+        "environment.ai_disabled"
+    };
+    record(&mut tx, org, action, environment_id, &name).await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 /// Creates a key for an environment of the given application. The returned

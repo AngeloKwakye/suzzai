@@ -6,6 +6,7 @@ mod health;
 pub mod healthcheck;
 pub mod inertia;
 mod ingest;
+mod investigate;
 mod pages;
 pub mod worker;
 
@@ -20,6 +21,7 @@ use axum::{
 };
 use inertia::Shell;
 use serde::Serialize;
+use suzzai_core::vault::Vault;
 use suzzai_db::PgPool;
 use tokio::sync::Semaphore;
 use tower_http::{set_header::SetResponseHeaderLayer, timeout::TimeoutLayer, trace::TraceLayer};
@@ -55,6 +57,8 @@ pub struct Settings {
     pub secure_cookies: bool,
     /// How many events each environment may send per minute.
     pub events_per_minute: i32,
+    /// Encrypts the credentials that people save.
+    pub vault: Option<Vault>,
 }
 
 impl Default for Settings {
@@ -63,6 +67,7 @@ impl Default for Settings {
             open_registration: false,
             secure_cookies: false,
             events_per_minute: 1000,
+            vault: None,
         }
     }
 }

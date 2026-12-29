@@ -2,7 +2,7 @@ import type { Page } from "@inertiajs/core";
 import { router } from "@inertiajs/vue3";
 import { useForm } from "vael-form";
 
-type Values = Record<string, string | null>;
+type Values = Record<string, string | number | boolean | null>;
 
 /**
  * A form that the server validates. Errors named "form" belong to the whole

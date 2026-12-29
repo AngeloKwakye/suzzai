@@ -10,10 +10,11 @@ import {
   Textarea,
   Timeline,
 } from "vael-ui";
-import { computed, ref } from "vue";
+import { computed, ref, watchEffect } from "vue";
 import AppShell from "../components/AppShell.vue";
 import EventCards from "../components/EventCards.vue";
 import FormDialog from "../components/FormDialog.vue";
+import InvestigationCard from "../components/InvestigationCard.vue";
 import {
   formatTime,
   formatTimes,
@@ -27,6 +28,7 @@ import type {
   Incident,
   IncidentSeverity,
   IncidentStatus,
+  Investigation,
   Member,
   Organization,
 } from "../types";
@@ -39,12 +41,27 @@ const props = defineProps<{
   nextStatuses: IncidentStatus[];
   latestEvent: EventDetail | null;
   activity: Activity[];
+  investigations: Investigation[];
+  hasAi: boolean;
   members: Member[];
-  errors: { form?: string };
+  errors: { form?: string; investigation?: string };
 }>();
 
-usePoll(15_000, {
-  only: ["incident", "nextStatuses", "latestEvent", "activity"],
+const only = [
+  "incident",
+  "nextStatuses",
+  "latestEvent",
+  "activity",
+  "investigations",
+];
+usePoll(15_000, { only });
+const investigationPoll = usePoll(2_000, { only }, { autoStart: false });
+watchEffect(() => {
+  const isActive = props.investigations.some(({ status }) =>
+    ["queued", "running"].includes(status),
+  );
+  if (isActive) investigationPoll.start();
+  else investigationPoll.stop();
 });
 
 const org = computed(() => `/orgs/${props.organization.slug}`);
@@ -115,6 +132,10 @@ function describe({ kind, data, actor }: Activity) {
       return data.name
         ? `${who} assigned it to ${data.name}`
         : `${who} removed the assignee`;
+    case "investigation_requested":
+      return `${who} asked AI to investigate`;
+    case "investigation_completed":
+      return "AI finished an investigation";
     case "severity_changed":
       return `${who} changed the severity from ${data.from} to ${data.to}`;
     case "status_changed":
@@ -180,6 +201,16 @@ function describe({ kind, data, actor }: Activity) {
         </div>
       </template>
     </Card>
+
+    <InvestigationCard
+      :organization="organization"
+      :incident="base"
+      :events="`${application}/events`"
+      :investigations="investigations"
+      :has-ai="hasAi"
+      :can-investigate="!!latestEvent"
+      :error="errors.investigation"
+    />
 
     <EventCards v-if="latestEvent" title="Latest event" :event="latestEvent" />
     <Card v-else title="Latest event">

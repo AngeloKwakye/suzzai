@@ -161,6 +161,23 @@ impl Event {
             .collect()
     }
 
+    /// The parts that help to find a cause, without what identifies a person
+    /// or a single request.
+    pub fn for_analysis(&self) -> Value {
+        serde_json::json!({
+            "type": self.kind,
+            "severity": self.severity,
+            "service": self.service,
+            "message": self.message,
+            "exception": self.exception,
+            "request": self.request.as_ref().map(|request| {
+                serde_json::json!({ "method": request.method, "path": request.path })
+            }),
+            "job": self.job,
+            "tags": self.tags,
+        })
+    }
+
     fn check(&self) -> Result<(), String> {
         if self.schema_version != SCHEMA_VERSION {
             return Err("unsupported schema_version".to_owned());

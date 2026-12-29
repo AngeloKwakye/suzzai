@@ -3,6 +3,8 @@
 const NOTE_MAX: usize = 2000;
 const NAME_MAX: usize = 80;
 const EMAIL_MAX: usize = 254;
+const LABEL_MAX: usize = 200;
+const URL_MAX: usize = 500;
 const PASSWORD_MIN: usize = 10;
 const PASSWORD_MAX: usize = 200;
 
@@ -56,6 +58,40 @@ pub fn note(value: &str) -> Result<&str, &'static str> {
     }
 }
 
+/// The name of a model or an API key: one word that isn't too long.
+pub fn word(value: &str) -> Checked {
+    let word = value.trim();
+    if word.is_empty() {
+        Err("Fill this in.")
+    } else if word.chars().count() > LABEL_MAX {
+        Err("Use 200 characters or fewer.")
+    } else if word.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        Err("Remove the spaces.")
+    } else {
+        Ok(word.to_owned())
+    }
+}
+
+/// The address of an API, without a slash at the end. It may not contain a
+/// password, because it is shown on pages.
+pub fn base_url(value: &str) -> Checked {
+    let url = value.trim().trim_end_matches('/');
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or_default();
+    let valid = url.len() <= URL_MAX
+        && !rest.is_empty()
+        && !rest.starts_with(['/', ':'])
+        && url.chars().all(|c| c.is_ascii_graphic())
+        && !url.contains(['@', '?', '#', '\\']);
+    if valid {
+        Ok(url.to_owned())
+    } else {
+        Err("Enter an address such as http://localhost:11434/v1.")
+    }
+}
+
 /// Turns a name into the part of a URL that identifies an organization.
 pub fn slug(name: &str) -> String {
     let words: Vec<String> = name
@@ -87,6 +123,23 @@ mod tests {
         assert_eq!(email(" Ada@Example.COM "), Ok("ada@example.com".into()));
         for bad in ["", "ada", "@x", "ada@", "a@b@c", "a b@c"] {
             assert!(email(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn addresses_of_apis_are_checked() {
+        let url = base_url(" http://localhost:11434/v1/ ");
+        assert_eq!(url, Ok("http://localhost:11434/v1".into()));
+        for bad in [
+            "",
+            "localhost:11434",
+            "ftp://a.test",
+            "https://",
+            "https://key@a.test",
+            "https://a.test/?key=1",
+            "https://a b",
+        ] {
+            assert!(base_url(bad).is_err(), "{bad}");
         }
     }
 

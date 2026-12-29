@@ -3,13 +3,11 @@
 mod common;
 
 use axum::http::StatusCode;
-use common::{BATCH, Browser, EVENTS, Sdk, event, join, owner, set_up};
+use common::{BATCH, Browser, EVENTS, Sdk, event, join, owner, set_up, work};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use suzzai_db::cleanup;
-use suzzai_server::worker;
 
-const REOPEN_DAYS: u32 = 7;
 const ORG: &str = "/orgs/ada-inc";
 
 async fn send(sdk: &Sdk, message: &str) {
@@ -22,10 +20,6 @@ async fn send_with(sdk: &Sdk, message: &str, severity: &str) {
     let (status, ..) = sdk.send(EVENTS, event.to_string()).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     work(&sdk.db).await;
-}
-
-async fn work(db: &PgPool) {
-    while worker::run_next(db, REOPEN_DAYS).await.unwrap() {}
 }
 
 /// The incidents that match a search, as `status title`.
