@@ -17,7 +17,7 @@ it.each([
 ] as const)("explains %s", (health, role, title) => {
   const wrapper = mount(Status, { props: { health, version: "1.2.3" } });
   expect(wrapper.get(`[role=${role}]`).text()).toContain(title);
-  expect(wrapper.text()).toContain("Version 1.2.3");
+  expect(wrapper.text()).toContain("suzzai 1.2.3");
 });
 
 it("reloads only the health prop", async () => {

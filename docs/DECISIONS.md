@@ -42,6 +42,8 @@ Newest last. Add a new entry instead of rewriting an old one.
 
 ## 6. MIT license and open core
 
+*Replaced by decision 8.*
+
 **Decision:** License the whole repository under MIT and ask for no contributor agreement. Keep paid code in a separate private repository. See [EDITIONS.md](EDITIONS.md).
 
 **Why:** Contributing should be as easy as it is for projects like Vue. MIT also allows the paid editions to include contributed code without extra paperwork.
@@ -53,3 +55,33 @@ Newest last. Add a new entry instead of rewriting an old one.
 **Decision:** Leave `project_id` out of events, and track the AI investigation's progress separately from the incident's status.
 
 **Why:** The API key already identifies the environment, and a body field could contradict it. An engineer can acknowledge an incident while the AI is still investigating, which one combined status can't express.
+
+## 8. AGPL license and open core
+
+**Decision:** License the server and dashboard under AGPL-3.0, and `packages/` under MIT. Contributors still sign nothing. Paid features are separate programs that use the server's API. See [EDITIONS.md](EDITIONS.md).
+
+**Why:** Community adoption and developer trust come first. AGPL keeps every hosted version open, and contributors know their work can't be closed.
+
+**Cost:** Paid features can't be built into the server. Single sign-on, for example, needs an open extension point here and a separate service beside it.
+
+## 9. Sessions in the database
+
+**Decision:** Keep sessions in PostgreSQL and identify them with a random cookie, stored only as a hash. A session ends 14 days after its last use, and after 90 days at most.
+
+**Why:** Logging out, changing a password or losing a device must end access at once. Self-contained tokens can't do that.
+
+## 10. Tenant isolation
+
+**Decision:** Load the organization from the URL through one check that requires membership. Database functions for an organization's data only accept the result of that check, and filter by it. Composite foreign keys stop rows from linking to another organization. PostgreSQL row-level security is not used for now.
+
+**Why:** Forgetting the check doesn't compile, so mistakes are hard to make. Row-level security would add a second layer, but it needs per-request database settings and separate roles.
+
+**Revisit when:** preparing the hosted version.
+
+## 11. Invitation links instead of email
+
+**Decision:** Show the inviter a link to pass on. It works once, for 7 days, for one email address.
+
+**Why:** The server can't send email until the notifications milestone. New installations also need a way to add people without a mail server.
+
+**Cost:** Email addresses aren't verified, so an account doesn't prove that someone owns its address.

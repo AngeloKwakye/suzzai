@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Head, router } from "@inertiajs/vue3";
-import { Button, Card, Message, toast } from "vael-ui";
+import { router } from "@inertiajs/vue3";
+import { Button, Message, toast } from "vael-ui";
 import { computed, ref } from "vue";
+import CenteredPage from "../components/CenteredPage.vue";
 
 const props = defineProps<{
   health: "ok" | "migrations_pending" | "database_unavailable";
@@ -45,8 +46,7 @@ function checkAgain() {
 </script>
 
 <template>
-  <Head title="Status" />
-  <Card title="suzzai" :description="`Version ${version}`">
+  <CenteredPage title="Status" :description="`suzzai ${version}`">
     <Message :key="health" :variant="message.variant" :title="message.title">
       {{ message.text }}
     </Message>
@@ -55,5 +55,5 @@ function checkAgain() {
         Check again
       </Button>
     </template>
-  </Card>
+  </CenteredPage>
 </template>

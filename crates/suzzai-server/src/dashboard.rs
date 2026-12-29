@@ -1,19 +1,15 @@
-//! Dashboard pages and the built frontend assets embedded in the binary.
+//! The built dashboard, embedded in the binary.
 
 use axum::{
     Router,
-    extract::{Path, State},
+    extract::Path,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
 use rust_embed::RustEmbed;
-use serde_json::json;
 
-use crate::{
-    AppState, health,
-    inertia::{Inertia, Shell},
-};
+use crate::{AppState, inertia::Shell};
 
 #[derive(RustEmbed)]
 #[folder = "../../apps/dashboard/dist"]
@@ -54,23 +50,8 @@ pub fn dev_shell(vite_url: &str) -> Shell {
     shell
 }
 
-pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/", get(status))
-        .route("/assets/{*path}", get(asset))
-        .fallback(not_found)
-}
-
-async fn status(State(state): State<AppState>, inertia: Inertia) -> Response {
-    let health = health::check(&state.db).await;
-    inertia.render(
-        "Status",
-        json!({ "health": health, "version": env!("CARGO_PKG_VERSION") }),
-    )
-}
-
-async fn not_found(inertia: Inertia) -> Response {
-    (StatusCode::NOT_FOUND, inertia.render("NotFound", json!({}))).into_response()
+pub fn assets() -> Router<AppState> {
+    Router::new().route("/assets/{*path}", get(asset))
 }
 
 async fn asset(Path(path): Path<String>) -> Response {

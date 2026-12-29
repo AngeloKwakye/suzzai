@@ -2,7 +2,9 @@ use std::net::SocketAddr;
 
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use suzzai_server::{AppState, dashboard, healthcheck, router};
+use suzzai_core::{input, password, secret::Token};
+use suzzai_db::{PgPool, users};
+use suzzai_server::{AppState, Settings, dashboard, healthcheck, router};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -26,6 +28,14 @@ enum LogFormat {
     Json,
 }
 
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Registration {
+    /// The first person, then only people with an invitation.
+    Invite,
+    /// Anyone.
+    Open,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Run the API and dashboard.
@@ -34,6 +44,17 @@ enum Command {
         listen: Listen,
         #[command(flatten)]
         database: Database,
+        /// The address people open in their browser. Cookies require HTTPS
+        /// when it starts with `https://`.
+        #[arg(
+            long,
+            env = "SUZZAI_PUBLIC_URL",
+            default_value = "http://localhost:8080"
+        )]
+        public_url: String,
+        /// Who can create an account.
+        #[arg(long, env = "SUZZAI_REGISTRATION", default_value = "invite")]
+        registration: Registration,
         /// Load the dashboard from a Vite dev server, for example
         /// `http://localhost:5173`. Only available in debug builds.
         #[cfg(debug_assertions)]
@@ -42,6 +63,12 @@ enum Command {
     },
     /// Apply pending database migrations, then exit.
     Migrate {
+        #[command(flatten)]
+        database: Database,
+    },
+    /// Give a user a new random password and sign them out everywhere.
+    ResetPassword {
+        email: String,
         #[command(flatten)]
         database: Database,
     },
@@ -69,7 +96,7 @@ struct Database {
 }
 
 impl Database {
-    fn pool(&self) -> anyhow::Result<sqlx::PgPool> {
+    fn pool(&self) -> anyhow::Result<PgPool> {
         // The underlying error can quote the URL, so it is not included.
         suzzai_db::connect_lazy(&self.database_url, self.database_max_connections)
             .ok()
@@ -91,6 +118,8 @@ async fn main() -> anyhow::Result<()> {
         Command::Serve {
             listen,
             database,
+            public_url,
+            registration,
             #[cfg(debug_assertions)]
             vite_dev_url,
         } => {
@@ -99,29 +128,50 @@ async fn main() -> anyhow::Result<()> {
                 vite_dev_url.map_or_else(dashboard::shell, |url| dashboard::dev_shell(&url));
             #[cfg(not(debug_assertions))]
             let shell = dashboard::shell();
+            let settings = Settings {
+                open_registration: registration == Registration::Open,
+                secure_cookies: public_url.starts_with("https://"),
+            };
             let db = database.pool()?;
-            serve(listen.listen_addr, AppState { db, shell }).await
+            let state = AppState::new(db.clone(), shell, settings);
+            serve(listen.listen_addr, state, db).await
         }
         Command::Migrate { database } => {
             suzzai_db::migrate(&database.pool()?).await?;
             tracing::info!("database is up to date");
             Ok(())
         }
+        Command::ResetPassword { email, database } => {
+            reset_password(&database.pool()?, &email).await
+        }
         Command::Healthcheck { listen } => healthcheck::run(listen.listen_addr).await,
     }
 }
 
-async fn serve(addr: SocketAddr, state: AppState) -> anyhow::Result<()> {
+async fn serve(addr: SocketAddr, state: AppState, db: PgPool) -> anyhow::Result<()> {
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("could not listen on {addr}"))?;
     tracing::info!(addr = %listener.local_addr()?, "suzzai is listening");
-    let db = state.db.clone();
-    axum::serve(listener, router(state))
+    let app = router(state).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     db.close().await;
     tracing::info!("shut down cleanly");
+    Ok(())
+}
+
+async fn reset_password(db: &PgPool, email: &str) -> anyhow::Result<()> {
+    let email = input::email(email).map_err(anyhow::Error::msg)?;
+    let user = users::credentials(db, &email)
+        .await?
+        .with_context(|| format!("there is no account for {email}"))?;
+    let new = Token::random().reveal()[..20].to_owned();
+    let hash = password::hash(&new).map_err(|e| anyhow::anyhow!("could not hash: {e}"))?;
+    users::set_password(db, user.id, &hash, None).await?;
+    println!("New password for {email}: {new}");
+    println!("Change it on the account page after logging in.");
     Ok(())
 }
 

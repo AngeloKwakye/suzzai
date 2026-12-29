@@ -7,14 +7,11 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use suzzai_server::{AppState, dashboard, healthcheck, router};
+use suzzai_server::{AppState, Settings, dashboard, healthcheck, router};
 use tower::ServiceExt;
 
 fn state(db: PgPool) -> AppState {
-    AppState {
-        db,
-        shell: dashboard::shell(),
-    }
+    AppState::new(db, dashboard::shell(), Settings::default())
 }
 
 async fn get(db: PgPool, path: &str) -> Response {
@@ -65,7 +62,7 @@ async fn unknown_pages_render_not_found() {
     let response = get(unreachable_db(), "/nope").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     let html = to_bytes(response.into_body(), 65536).await.unwrap();
-    assert!(String::from_utf8_lossy(&html).contains(r#""component":"NotFound""#));
+    assert!(String::from_utf8_lossy(&html).contains(r#""component":"Error""#));
 }
 
 #[tokio::test]
@@ -76,7 +73,7 @@ async fn missing_assets_are_not_replaced_by_the_dashboard() {
 
 #[tokio::test]
 async fn every_response_has_security_headers() {
-    for path in ["/", "/api/v1/health/live", "/api/v1/nope"] {
+    for path in ["/status", "/api/v1/health/live", "/api/v1/nope"] {
         let response = get(unreachable_db(), path).await;
         let headers = response.headers();
         assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff", "{path}");

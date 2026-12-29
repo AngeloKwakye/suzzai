@@ -1,6 +1,6 @@
 use axum::{Json, extract::State, http::StatusCode};
 use serde::Serialize;
-use sqlx::PgPool;
+use suzzai_db::PgPool;
 
 use crate::AppState;
 
