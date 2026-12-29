@@ -1,5 +1,6 @@
 #!/bin/sh
 # Starts the self-hosted stack from an empty database and checks that it works.
+# Pass the names of example applications to test them too: express, laravel.
 # Uses its own project name, so it never touches an existing installation.
 set -eu
 cd "$(dirname "$0")/.."
@@ -15,7 +16,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-compose up --build --detach --wait --wait-timeout 90 server
+compose up --build --detach --wait --wait-timeout 90 server worker
 
 curl -fsS "$base/api/v1/health/ready" | grep -q '"status":"ok"'
 # A new installation asks the first visitor to create an account.
@@ -24,6 +25,8 @@ page=$(curl -fsS "$base/status")
 echo "$page" | grep -q '"component":"Status"'
 script=$(echo "$page" | grep -o '/assets/index-[^"]*\.js' | head -1)
 curl -fsS "$base$script" >/dev/null
+
+node examples/verify.mjs "$base" "$@"
 
 # Losing the database must make the server unready, not crash it.
 compose stop postgres >/dev/null

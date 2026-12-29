@@ -163,7 +163,7 @@ pub async fn check_login(
     Peer(peer): &Peer,
 ) -> Result<Login, PageError> {
     let key = format!("login:{email}:{peer}");
-    if !rate_limits::hit(&state.db, &key, LOGIN_ATTEMPTS, LOGIN_WINDOW).await? {
+    if !rate_limits::hit(&state.db, &key, 1, LOGIN_ATTEMPTS, LOGIN_WINDOW).await? {
         return Ok(Login::TooManyAttempts);
     }
     let credentials = users::credentials(&state.db, email).await?;

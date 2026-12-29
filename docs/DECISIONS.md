@@ -85,3 +85,27 @@ Newest last. Add a new entry instead of rewriting an old one.
 **Why:** The server can't send email until the notifications milestone. New installations also need a way to add people without a mail server.
 
 **Cost:** Email addresses aren't verified, so an account doesn't prove that someone owns its address.
+
+## 12. Job queue in PostgreSQL
+
+**Decision:** Keep background jobs in a PostgreSQL table. A separate `suzzai worker` process runs them.
+
+**Why:** An event and its job are saved together or not at all, which a separate queue can't promise. There is also no extra service to run.
+
+**Cost:** Workers check for jobs every second, and very high volumes would need something else.
+
+## 13. One set of redaction rules
+
+**Decision:** The server and every SDK apply the same redaction patterns, tested against one file in `packages/contracts`. Text that can't be checked is not sent.
+
+**Why:** Secrets should never leave the application, but an SDK may be old or misconfigured, so the server can't rely on it.
+
+**Cost:** A change must be made in three languages.
+
+## 14. The Laravel SDK sends directly
+
+**Decision:** Send events after the response or between jobs, not through the application's own queue.
+
+**Why:** The queue may be what is broken, and queued events would mix with the application's jobs.
+
+**Cost:** If suzzai is unreachable, events from normal web requests are lost.

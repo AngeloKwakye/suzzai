@@ -10,6 +10,9 @@ x-suzzai: &suzzai
     SUZZAI_LOG: ${SUZZAI_LOG:-info}
     SUZZAI_PUBLIC_URL: ${SUZZAI_PUBLIC_URL:-http://localhost:8080}
     SUZZAI_REGISTRATION: ${SUZZAI_REGISTRATION:-invite}
+    SUZZAI_EVENTS_PER_MINUTE: ${SUZZAI_EVENTS_PER_MINUTE:-1000}
+    SUZZAI_EVENT_RETENTION_DAYS: ${SUZZAI_EVENT_RETENTION_DAYS:-30}
+    SUZZAI_WORKER_CONCURRENCY: ${SUZZAI_WORKER_CONCURRENCY:-4}
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -47,6 +50,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  # Processes events in the background. Run as many of these as you need.
+  worker:
+    <<: *suzzai
+    command: ["worker"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     restart: unless-stopped
 
 volumes:

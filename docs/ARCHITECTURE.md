@@ -5,19 +5,20 @@ suzzai is a modular monolith: one Rust binary and PostgreSQL.
 ## What exists now
 
 ```text
-Browser ──► suzzai serve ──► PostgreSQL
-             ├─ /            dashboard pages (Inertia)
-             ├─ /assets      dashboard files embedded in the binary
-             └─ /api/v1      JSON API
+Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worker
+                   ├─ /         dashboard pages (Inertia)
+                   ├─ /assets   dashboard files embedded in the binary
+                   └─ /api/v1   receives events, reports health
 ```
 
 | Path | Contents |
 |---|---|
 | `crates/suzzai-server` | HTTP server and the `suzzai` command. Also a library, so other binaries can extend it. |
-| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing |
-| `crates/suzzai-db` | Database access and migrations |
+| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction |
+| `crates/suzzai-db` | Database access, migrations and the job queue |
 | `apps/dashboard` | Vue 3 dashboard using Inertia and vael-ui |
-| `packages/` | SDKs and the event contract (placeholders for now) |
+| `packages/` | Node.js and Laravel SDKs, and the event contract they share with the server |
+| `examples/` | Applications that use the SDKs, and the end-to-end check |
 | `deploy/` | Container images and the smoke test |
 
 ### Commands
@@ -25,11 +26,21 @@ Browser ──► suzzai serve ──► PostgreSQL
 | Command | Purpose |
 |---|---|
 | `suzzai serve` | Run the API and dashboard |
+| `suzzai worker` | Run background jobs and delete expired data |
 | `suzzai migrate` | Apply database migrations and exit |
 | `suzzai reset-password <email>` | Give a user a new random password and log them out everywhere |
 | `suzzai healthcheck` | Succeed if the local server is ready |
 
 Run `suzzai <command> --help` for the options and their environment variables.
+
+### Events
+
+1. `ingest.rs` looks up the key, checks the limits, and validates and redacts each event.
+2. The event and a job to process it are saved in one transaction. The server responds only after that, so an accepted event can't be lost.
+3. A worker claims the job with `FOR UPDATE SKIP LOCKED`, so any number of workers can share the queue. If a worker dies, its job becomes available again after 5 minutes.
+4. A job that fails is retried with growing waits, 10 times at most. Processing the same event twice has no further effect.
+
+The [telemetry specification](TELEMETRY_SPEC.md) describes the API.
 
 ### Dashboard pages
 
@@ -64,10 +75,7 @@ Handlers state who may use them through their arguments:
 ## Planned for V1
 
 ```text
-SDKs ──► suzzai serve ──► PostgreSQL (data and job queue) ──► suzzai worker
-                                                              grouping, incidents,
-                                                              AI, notifications
+suzzai worker ──► grouping, incidents, AI investigation, notifications
 ```
 
-- `suzzai worker` runs background jobs from a PostgreSQL queue. An event and its job are saved in one transaction, so neither can be lost.
-- `suzzai-providers` will hold the AI, Slack and email adapters.
+`suzzai-providers` will hold the AI, Slack and email adapters.

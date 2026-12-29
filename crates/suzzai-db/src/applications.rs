@@ -38,6 +38,7 @@ pub struct Application {
 pub struct Environment {
     pub id: Uuid,
     pub name: String,
+    pub last_event_at: Option<DateTime<Utc>>,
     pub keys: Vec<ApiKey>,
 }
 
@@ -98,8 +99,8 @@ pub async fn find(
     .bind(id)
     .fetch_one(pool)
     .await?;
-    let environments: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, name FROM environments
+    let environments: Vec<(Uuid, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "SELECT id, name, last_event_at FROM environments
          WHERE organization_id = $1 AND application_id = $2 ORDER BY id",
     )
     .bind(org.organization_id)
@@ -118,9 +119,10 @@ pub async fn find(
     .await?;
     let environments = environments
         .into_iter()
-        .map(|(id, name)| Environment {
+        .map(|(id, name, last_event_at)| Environment {
             id,
             name,
+            last_event_at,
             keys: keys
                 .extract_if(.., |key| key.environment_id == id)
                 .collect(),

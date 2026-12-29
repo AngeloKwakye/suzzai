@@ -1,188 +1,14 @@
 #![allow(clippy::unwrap_used)]
 
-use std::collections::BTreeMap;
+mod common;
 
-use axum::{
-    Router,
-    body::{Body, to_bytes},
-    http::{Request, StatusCode, header},
-};
+use axum::http::StatusCode;
+use common::{Browser, OPEN, PASSWORD, application, invite, join, owner};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use suzzai_core::secret;
 use suzzai_db::applications::authenticate_key;
-use suzzai_server::{AppState, Settings, inertia::Shell, router};
-use tower::ServiceExt;
-
-const PASSWORD: &str = "correct horse battery";
-
-/// A browser: keeps cookies and sends what Inertia sends.
-#[derive(Clone)]
-struct Browser {
-    app: Router,
-    cookies: BTreeMap<String, String>,
-    set_cookie: Vec<String>,
-}
-
-struct Reply {
-    status: StatusCode,
-    location: String,
-    page: Value,
-}
-
-impl Browser {
-    fn new(db: &PgPool, settings: Settings) -> Self {
-        Self {
-            app: router(AppState::new(db.clone(), Shell::new("", "test"), settings)),
-            cookies: BTreeMap::new(),
-            set_cookie: Vec::new(),
-        }
-    }
-
-    async fn send(&mut self, method: &str, path: &str, body: Value) -> Reply {
-        self.send_with(method, path, body, "same-origin").await
-    }
-
-    async fn send_with(&mut self, method: &str, path: &str, body: Value, site: &str) -> Reply {
-        let cookies: Vec<_> = self
-            .cookies
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect();
-        let request = Request::builder()
-            .method(method)
-            .uri(path)
-            .header("x-inertia", "true")
-            .header("x-inertia-version", "test")
-            .header("sec-fetch-site", site)
-            .header(header::REFERER, "http://suzzai.test/back")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header(header::COOKIE, cookies.join("; "))
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = self.app.clone().oneshot(request).await.unwrap();
-        let (parts, body) = response.into_parts();
-        self.set_cookie.clear();
-        for cookie in parts.headers.get_all(header::SET_COOKIE) {
-            let cookie = cookie.to_str().unwrap();
-            self.set_cookie.push(cookie.to_owned());
-            let (name, value) = cookie.split(';').next().unwrap().split_once('=').unwrap();
-            if cookie.contains("Max-Age=0") {
-                self.cookies.remove(name);
-            } else {
-                self.cookies.insert(name.to_owned(), value.to_owned());
-            }
-        }
-        let bytes = to_bytes(body, 1 << 20).await.unwrap();
-        Reply {
-            status: parts.status,
-            location: parts
-                .headers
-                .get(header::LOCATION)
-                .map(|v| v.to_str().unwrap().to_owned())
-                .unwrap_or_default(),
-            page: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        }
-    }
-
-    async fn get(&mut self, path: &str) -> Reply {
-        self.send("GET", path, Value::Null).await
-    }
-
-    async fn post(&mut self, path: &str, body: Value) -> Reply {
-        self.send("POST", path, body).await
-    }
-
-    /// Sends a form that should be sent back, and returns its errors.
-    async fn errors(&mut self, path: &str, body: Value) -> Value {
-        let reply = self.post(path, body).await;
-        assert_eq!(
-            (reply.status, &*reply.location),
-            (StatusCode::SEE_OTHER, "/back")
-        );
-        self.get("/status").await.page["props"]["errors"].clone()
-    }
-
-    async fn register(&mut self, name: &str, invite: Option<&str>) -> Reply {
-        let email = format!("{name}@example.com");
-        self.post(
-            "/register",
-            json!({"name": name, "email": email, "password": PASSWORD, "invite": invite}),
-        )
-        .await
-    }
-
-    async fn login(&mut self, name: &str, password: &str) -> Reply {
-        let email = format!("{name}@example.com");
-        self.post("/login", json!({"email": email, "password": password}))
-            .await
-    }
-
-    async fn is_signed_in(&mut self) -> bool {
-        self.get("/account").await.status == StatusCode::OK
-    }
-}
-
-const OPEN: Settings = Settings {
-    open_registration: true,
-    secure_cookies: false,
-};
-
-/// Registers someone with their own organization, and returns its path.
-async fn owner(db: &PgPool, name: &str) -> (Browser, String) {
-    let mut browser = Browser::new(db, OPEN);
-    assert_eq!(
-        browser.register(name, None).await.location,
-        "/organizations/new"
-    );
-    let reply = browser
-        .post("/organizations/new", json!({"name": format!("{name} Inc")}))
-        .await;
-    assert_eq!(reply.status, StatusCode::SEE_OTHER);
-    (browser, reply.location)
-}
-
-/// Invites and registers someone, and returns their user ID.
-async fn join(
-    db: &PgPool,
-    by: &mut Browser,
-    org: &str,
-    name: &str,
-    role: &str,
-) -> (Browser, String) {
-    let token = invite(by, org, name, role).await;
-    let mut browser = Browser::new(db, Settings::default());
-    assert_eq!(browser.register(name, Some(&token)).await.location, org);
-    let id = browser.get("/account").await.page["props"]["user"]["id"].clone();
-    (browser, id.as_str().unwrap().to_owned())
-}
-
-async fn invite(by: &mut Browser, org: &str, name: &str, role: &str) -> String {
-    let reply = by
-        .post(
-            &format!("{org}/invitations"),
-            json!({"email": format!("{name}@example.com"), "role": role}),
-        )
-        .await;
-    assert_eq!(reply.status, StatusCode::OK);
-    let path = reply.page["flash"]["invitationPath"].as_str().unwrap();
-    path.strip_prefix("/invitations/").unwrap().to_owned()
-}
-
-/// Creates an application, and returns its path and production environment.
-async fn application(browser: &mut Browser, org: &str) -> (String, String) {
-    let reply = browser
-        .post(org, json!({"name": "Payments", "framework": "node"}))
-        .await;
-    assert_eq!(reply.status, StatusCode::SEE_OTHER);
-    let page = browser.get(&reply.location).await.page;
-    let environment = &page["props"]["environments"][0];
-    assert_eq!(environment["name"], "production");
-    (
-        reply.location,
-        environment["id"].as_str().unwrap().to_owned(),
-    )
-}
+use suzzai_server::Settings;
 
 #[sqlx::test(migrations = "../suzzai-db/migrations")]
 async fn a_new_user_can_create_an_application_and_issue_a_key(db: PgPool) {
@@ -257,6 +83,15 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
         .await;
     let key = reply.page["props"]["environments"][0]["keys"][0]["id"].clone();
     let key = key.as_str().unwrap();
+    let event: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO events (organization_id, environment_id, event_id, type, severity, title,
+                             occurred_at, payload)
+         SELECT organization_id, id, id, 'log', 'info', 'x', now(), '{}' FROM environments
+         RETURNING id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
     let (_, bob) = join(&db, &mut ada, &org, "bob", "member").await;
     invite(&mut ada, &org, "carol", "member").await;
     let invitation = ada.get(&format!("{org}/members")).await.page["props"]["invitations"][0]["id"]
@@ -279,6 +114,8 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 json!({"name": "x"}),
             ),
             ("DELETE", format!("{app}/keys/{key}"), Value::Null),
+            ("GET", format!("{app}/events"), Value::Null),
+            ("GET", format!("{app}/events/{event}"), Value::Null),
             (
                 "POST",
                 format!("{base}/members/{bob}"),
@@ -326,7 +163,8 @@ async fn snapshot(db: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT t::text FROM applications t UNION ALL SELECT t::text FROM environments t
          UNION ALL SELECT t::text FROM api_keys t UNION ALL SELECT t::text FROM invitations t
-         UNION ALL SELECT t::text FROM organization_members t",
+         UNION ALL SELECT t::text FROM organization_members t
+         UNION ALL SELECT t::text FROM events t",
     )
     .fetch_all(db)
     .await
@@ -594,8 +432,8 @@ async fn login_failures_look_alike_and_are_limited(db: PgPool) {
 #[sqlx::test(migrations = "../suzzai-db/migrations")]
 async fn cookies_and_requests_are_protected(db: PgPool) {
     let secure = Settings {
-        open_registration: true,
         secure_cookies: true,
+        ..OPEN
     };
     let mut ada = Browser::new(&db, secure);
     ada.register("ada", None).await;

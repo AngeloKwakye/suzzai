@@ -8,9 +8,10 @@
   "scripts": {
     "dev": "pnpm --filter @suzzai/dashboard dev",
     "build": "pnpm --filter @suzzai/dashboard build",
-    "check": "pnpm format:check && pnpm -r lint && pnpm -r typecheck && pnpm -r test",
-    "format": "prettier --write apps package.json",
-    "format:check": "prettier --check apps package.json"
+    "build:sdk": "pnpm --filter @suzzai/node build",
+    "check": "pnpm format:check && pnpm -r lint && pnpm -r typecheck && pnpm build:sdk && pnpm -r test",
+    "format": "prettier --write apps packages/node-sdk examples/express examples/verify.mjs package.json",
+    "format:check": "prettier --check apps packages/node-sdk examples/express examples/verify.mjs package.json"
   },
   "devDependencies": {
     "prettier": "^3.10.3"

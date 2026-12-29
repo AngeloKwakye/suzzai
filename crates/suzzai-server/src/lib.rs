@@ -5,7 +5,9 @@ pub mod dashboard;
 mod health;
 pub mod healthcheck;
 pub mod inertia;
+mod ingest;
 mod pages;
+pub mod worker;
 
 use std::{sync::Arc, time::Duration};
 
@@ -44,13 +46,25 @@ impl AppState {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct Settings {
     /// Let anyone create an account. Otherwise only the first person can, and
     /// everyone after that needs an invitation.
     pub open_registration: bool,
     /// Send cookies over HTTPS only.
     pub secure_cookies: bool,
+    /// How many events each environment may send per minute.
+    pub events_per_minute: i32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            open_registration: false,
+            secure_cookies: false,
+            events_per_minute: 1000,
+        }
+    }
 }
 
 pub fn router(state: AppState) -> Router {
@@ -58,6 +72,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health/live", get(health::live))
         .route("/health/ready", get(health::ready))
+        .nest("/ingest", ingest::routes())
         .fallback(async || ApiError::not_found());
 
     let router = Router::new()
@@ -120,23 +135,39 @@ struct ApiError {
 
 impl ApiError {
     fn internal() -> Self {
+        let message = "Something went wrong on the server.";
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal_error", message)
+    }
+
+    fn new(status: StatusCode, code: &'static str, message: &'static str) -> Self {
         Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            body: ErrorBody {
-                code: "internal_error",
-                message: "Something went wrong on the server.",
-            },
+            status,
+            body: ErrorBody { code, message },
         }
     }
 
     fn not_found() -> Self {
-        Self {
-            status: StatusCode::NOT_FOUND,
-            body: ErrorBody {
-                code: "not_found",
-                message: "The requested resource does not exist.",
-            },
-        }
+        let message = "The requested resource does not exist.";
+        Self::new(StatusCode::NOT_FOUND, "not_found", message)
+    }
+
+    fn unauthorized() -> Self {
+        let message = "The SDK key is missing, unknown or revoked.";
+        Self::new(StatusCode::UNAUTHORIZED, "invalid_key", message)
+    }
+
+    fn bad_request(message: &'static str) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, "bad_request", message)
+    }
+
+    fn too_large() -> Self {
+        let message = "The request body is larger than 1 MB.";
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", message)
+    }
+
+    fn too_many_requests() -> Self {
+        let message = "This environment sent too many events. Try again in a minute.";
+        Self::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", message)
     }
 }
 
@@ -146,6 +177,23 @@ impl IntoResponse for ApiError {
         struct Envelope {
             error: ErrorBody,
         }
-        (self.status, Json(Envelope { error: self.body })).into_response()
+        let mut response = (self.status, Json(Envelope { error: self.body })).into_response();
+        if self.status == StatusCode::TOO_MANY_REQUESTS {
+            let wait = HeaderValue::from_static("60");
+            response.headers_mut().insert(header::RETRY_AFTER, wait);
+        }
+        response
+    }
+}
+
+impl From<suzzai_db::Error> for ApiError {
+    fn from(error: suzzai_db::Error) -> Self {
+        tracing::error!(%error, "a request failed in the database");
+        if error.is_unavailable() {
+            let message = "The server can't reach its database. Try again soon.";
+            Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
+        } else {
+            Self::internal()
+        }
     }
 }

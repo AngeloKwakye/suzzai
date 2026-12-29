@@ -15,19 +15,24 @@ To report a vulnerability, see the [security policy](../SECURITY.md).
 - **Requests from other sites:** anything that changes data is refused unless the browser says it came from suzzai itself.
 - **Tenant isolation:** see [Access](ARCHITECTURE.md#access). Tests try every organization action as an outsider, both directly and with another organization's IDs.
 - **SDK keys:** 192 random bits, shown once, stored only as hashes, and revocable. To rotate a key, create a new one, switch to it and revoke the old one.
+- **Receiving events:** the key alone decides which environment an event belongs to. Size, rate and field limits apply, and unknown fields are dropped.
+- **Redaction:** SDKs remove passwords, tokens, keys and card numbers before sending, and the server repeats it before storing. Shared test cases keep them in step.
+- **SDKs:** they never throw into the application, hold a limited number of events, use timeouts, and don't follow redirects, which could leak the key.
+- **Retention:** events are deleted after 30 days unless configured otherwise.
 - **Audit log:** changes to organizations, members, invitations, applications and keys are recorded in the same transaction as the change.
 
 ## Required before the related feature ships
 
 | Feature | Requirement |
 |---|---|
-| Ingestion | Environment taken from the key and never from the body; size and rate limits; second redaction pass |
 | Provider credentials | Encrypted at rest, never returned by the API or logged |
 | AI investigation | Telemetry treated as untrusted data; output validated; no tools that change anything |
 | Custom AI endpoints | Private network addresses blocked when hosted; allowed when self-hosted so that Ollama works |
 
 ## Known gaps
 
+- Redaction recognizes patterns, so it can miss a secret in an unusual form or a name the rules don't know. Personal data in error messages, such as email addresses, is not removed.
+- Requests with a wrong SDK key are not limited per address. Add that in the reverse proxy if suzzai is public.
 - There is no TLS termination. Put a reverse proxy in front before exposing suzzai beyond your machine.
 - Email addresses aren't verified, and there is no "forgot password" email. An administrator can run `suzzai reset-password`.
 - The registration form reveals whether an email address already has an account.

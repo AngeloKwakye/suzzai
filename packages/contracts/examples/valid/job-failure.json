@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "event_id": "0197a3c2-5b1e-7c3a-9d2f-1a2b3c4d5e6f",
+  "occurred_at": "2026-12-28T10:15:30.123Z",
+  "sdk": {
+    "name": "suzzai/laravel",
+    "version": "0.1.0"
+  },
+  "service": {
+    "name": "shop",
+    "runtime": "php-8.4.1",
+    "framework": "laravel-12.0.0"
+  },
+  "type": "job_failure",
+  "severity": "error",
+  "exception": {
+    "type": "RuntimeException",
+    "message": "Gateway timed out"
+  },
+  "job": {
+    "name": "App\\Jobs\\SendInvoice",
+    "queue": "mail",
+    "attempts": 3
+  }
+}

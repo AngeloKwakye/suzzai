@@ -1,0 +1,13 @@
+{
+  "name": "suzzai-example-express",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@suzzai/node": "workspace:*",
+    "express": "^5.3.0"
+  }
+}

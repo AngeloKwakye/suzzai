@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "event_id": "0197a3c2-5b1e-7c3a-9d2f-1a2b3c4d5e6f",
+  "type": "exception",
+  "severity": "error",
+  "occurred_at": "2026-12-28T10:15:30.123Z",
+  "sdk": {
+    "name": "@suzzai/node",
+    "version": "0.1.0"
+  },
+  "service": {
+    "name": "payment-api",
+    "version": "1.4.2",
+    "runtime": "node-22.12.0",
+    "framework": "express"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/payments/:id",
+    "request_id": "req-81"
+  },
+  "user": {
+    "id": "customer-17"
+  },
+  "tags": {
+    "region": "primary"
+  }
+}

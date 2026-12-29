@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { router } from "@inertiajs/vue3";
-import { Button, Card, Field, Input, Tag, confirmAction } from "vael-ui";
+import { Link, router } from "@inertiajs/vue3";
+import {
+  Button,
+  Card,
+  Field,
+  Input,
+  Message,
+  Tag,
+  confirmAction,
+} from "vael-ui";
 import { computed, ref } from "vue";
 import AppShell from "../components/AppShell.vue";
 import FormDialog from "../components/FormDialog.vue";
 import SecretDialog from "../components/SecretDialog.vue";
-import { canManage, formatDate, frameworkLabel } from "../format";
+import { canManage, formatDate, formatTime, frameworkLabel } from "../format";
 import type { ApiKey, Application, Environment, Organization } from "../types";
 import { useServerForm } from "../useServerForm";
 
@@ -19,6 +27,20 @@ const base = computed(
   () => `/orgs/${props.organization.slug}/applications/${props.application.id}`,
 );
 const manages = computed(() => canManage(props.organization.role));
+
+const isWaiting = computed(() =>
+  props.environments.every((environment) => !environment.last_event_at),
+);
+const endpoint = window.location.origin;
+const guide = computed(() => {
+  const folders = {
+    node: "node-sdk",
+    laravel: "laravel-sdk",
+    other: "contracts",
+  };
+  const folder = folders[props.application.framework];
+  return `https://github.com/AngeloKwakye/suzzai/tree/main/packages/${folder}`;
+});
 
 const addingEnvironment = ref(false);
 const environmentForm = useServerForm(
@@ -80,16 +102,34 @@ function keyDetails(key: ApiKey) {
     :title="application.name"
     :description="frameworkLabel(application.framework)"
   >
-    <template v-if="manages" #actions>
-      <Button variant="secondary" @click="addEnvironment">
-        New environment
-      </Button>
+    <template #actions>
+      <div class="actions">
+        <Button :as="Link" :href="`${base}/events`">View events</Button>
+        <Button v-if="manages" variant="secondary" @click="addEnvironment">
+          New environment
+        </Button>
+      </div>
     </template>
+
+    <Message
+      v-if="isWaiting"
+      variant="info"
+      title="Waiting for the first event"
+    >
+      Create a key below, then follow the
+      <a :href="guide" target="_blank" rel="noreferrer">setup guide</a>. Your
+      endpoint is <code>{{ endpoint }}</code>.
+    </Message>
 
     <Card
       v-for="environment in environments"
       :key="environment.id"
       :title="environment.name"
+      :description="
+        environment.last_event_at
+          ? `Last event ${formatTime(environment.last_event_at)}`
+          : 'No events yet'
+      "
     >
       <ul v-if="environment.keys.length" class="rows">
         <li v-for="key in environment.keys" :key="key.id">
@@ -172,3 +212,11 @@ function keyDetails(key: ApiKey) {
     />
   </AppShell>
 </template>
+
+<style scoped>
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+</style>

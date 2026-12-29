@@ -1,0 +1,34 @@
+{
+    "name": "suzzai/laravel",
+    "description": "Reports errors and failed jobs from Laravel applications to suzzai",
+    "license": "MIT",
+    "type": "library",
+    "require": {
+        "php": "^8.2",
+        "ext-mbstring": "*",
+        "guzzlehttp/guzzle": "^7.8",
+        "laravel/framework": "^12.0 || ^13.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.0",
+        "opis/json-schema": "^2.6",
+        "orchestra/testbench": "^10.0 || ^11.0"
+    },
+    "autoload": {
+        "psr-4": { "Suzzai\\Laravel\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Suzzai\\Laravel\\Tests\\": "tests/" }
+    },
+    "extra": {
+        "laravel": {
+            "providers": ["Suzzai\\Laravel\\SuzzaiServiceProvider"],
+            "aliases": { "Suzzai": "Suzzai\\Laravel\\Facades\\Suzzai" }
+        }
+    },
+    "scripts": {
+        "check": ["pint --test", "phpstan analyse --no-progress --memory-limit=1G", "phpunit"]
+    },
+    "config": { "sort-packages": true }
+}

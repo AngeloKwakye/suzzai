@@ -1,8 +1,22 @@
-import type { Framework, Role } from "./types";
+import type { Framework, Role, Severity } from "./types";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+});
+
 export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
+export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
+
+export const severityVariant = {
+  debug: "muted",
+  info: "info",
+  warning: "warning",
+  error: "danger",
+  critical: "danger",
+} as const satisfies Record<Severity, string>;
 
 export const roleItems: { value: Role; label: string }[] = [
   { value: "member", label: "Member" },

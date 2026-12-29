@@ -3,6 +3,7 @@
 mod account;
 mod applications;
 mod error;
+mod events;
 mod members;
 mod organizations;
 
@@ -42,6 +43,8 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             "/applications/{app}/keys/{key}",
             delete(applications::revoke_key),
         )
+        .route("/applications/{app}/events", get(events::index))
+        .route("/applications/{app}/events/{event}", get(events::show))
         .route("/members", get(members::index))
         .route(
             "/members/{user}",
