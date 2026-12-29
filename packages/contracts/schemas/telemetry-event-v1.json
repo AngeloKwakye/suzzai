@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AngeloKwakye/suzzai/schemas/telemetry-event-v1.json",
+  "title": "suzzai telemetry event",
+  "description": "One event sent by an SDK. Servers ignore and do not store fields they don't know, so newer SDKs work with older servers.",
+  "type": "object",
+  "required": ["schema_version", "event_id", "type", "severity", "occurred_at", "service", "sdk"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "event_id": { "type": "string", "format": "uuid", "description": "Unique per event. Sending it again has no effect." },
+    "type": { "enum": ["exception", "log", "job_failure"] },
+    "severity": { "enum": ["debug", "info", "warning", "error", "critical"] },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "sdk": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "version": { "$ref": "#/$defs/label" }
+      }
+    },
+    "service": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "version": { "$ref": "#/$defs/label", "description": "The application's release" },
+        "runtime": { "$ref": "#/$defs/label", "examples": ["node-22.12.0", "php-8.4.1"] },
+        "framework": { "$ref": "#/$defs/label", "examples": ["express", "laravel-12.0.0"] }
+      }
+    },
+    "message": { "$ref": "#/$defs/text", "description": "The text of a log event" },
+    "exception": {
+      "type": "object",
+      "required": ["type", "message"],
+      "properties": {
+        "type": { "$ref": "#/$defs/label" },
+        "message": { "type": "string", "maxLength": 8192 },
+        "stack_trace": { "type": "string", "maxLength": 65536 }
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["method", "path"],
+      "properties": {
+        "method": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "path": { "type": "string", "minLength": 1, "maxLength": 2048, "description": "A path or route pattern, without the query string" },
+        "request_id": { "$ref": "#/$defs/label" }
+      }
+    },
+    "job": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/$defs/label" },
+        "queue": { "$ref": "#/$defs/label" },
+        "attempts": { "type": "integer", "minimum": 0, "maximum": 1000000 }
+      }
+    },
+    "user": {
+      "type": "object",
+      "required": ["id"],
+      "properties": { "id": { "$ref": "#/$defs/label" } }
+    },
+    "tags": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "minLength": 1, "maxLength": 64 },
+      "additionalProperties": { "type": "string", "maxLength": 256 }
+    }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "exception" } } }, "then": { "required": ["exception"] } },
+    { "if": { "properties": { "type": { "const": "log" } } }, "then": { "required": ["message"] } },
+    { "if": { "properties": { "type": { "const": "job_failure" } } }, "then": { "required": ["exception", "job"] } }
+  ],
+  "$defs": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "text": { "type": "string", "minLength": 1, "maxLength": 8192 }
+  }
+}

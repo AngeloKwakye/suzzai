@@ -1,6 +1,6 @@
 CARGO = docker compose -f compose.dev.yml run --rm rust cargo
 
-.PHONY: check check-rust check-dashboard dev fmt
+.PHONY: check check-rust check-dashboard check-laravel dev fmt
 
 check: check-rust check-dashboard
 
@@ -13,6 +13,10 @@ check-dashboard:
 	pnpm install --frozen-lockfile
 	pnpm check
 	pnpm build
+
+# Needs PHP and Composer on this machine.
+check-laravel:
+	cd packages/laravel-sdk && composer update --no-interaction && composer check
 
 fmt:
 	$(CARGO) fmt --all

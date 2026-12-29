@@ -4,7 +4,7 @@ use anyhow::Context;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use suzzai_core::{input, password, secret::Token};
 use suzzai_db::{PgPool, users};
-use suzzai_server::{AppState, Settings, dashboard, healthcheck, router};
+use suzzai_server::{AppState, Settings, dashboard, healthcheck, router, worker};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -55,11 +55,28 @@ enum Command {
         /// Who can create an account.
         #[arg(long, env = "SUZZAI_REGISTRATION", default_value = "invite")]
         registration: Registration,
+        /// How many events each environment may send per minute.
+        #[arg(long, env = "SUZZAI_EVENTS_PER_MINUTE", default_value_t = 1000,
+              value_parser = clap::value_parser!(i32).range(1..))]
+        events_per_minute: i32,
         /// Load the dashboard from a Vite dev server, for example
         /// `http://localhost:5173`. Only available in debug builds.
         #[cfg(debug_assertions)]
         #[arg(long, env = "SUZZAI_VITE_DEV_URL")]
         vite_dev_url: Option<String>,
+    },
+    /// Run background jobs, such as processing events and deleting old ones.
+    Worker {
+        #[command(flatten)]
+        database: Database,
+        /// How many jobs to run at once.
+        #[arg(long, env = "SUZZAI_WORKER_CONCURRENCY", default_value_t = 4,
+              value_parser = clap::value_parser!(u16).range(1..))]
+        concurrency: u16,
+        /// How many days to keep events.
+        #[arg(long, env = "SUZZAI_EVENT_RETENTION_DAYS", default_value_t = 30,
+              value_parser = clap::value_parser!(u32).range(1..))]
+        event_retention_days: u32,
     },
     /// Apply pending database migrations, then exit.
     Migrate {
@@ -120,6 +137,7 @@ async fn main() -> anyhow::Result<()> {
             database,
             public_url,
             registration,
+            events_per_minute,
             #[cfg(debug_assertions)]
             vite_dev_url,
         } => {
@@ -131,10 +149,30 @@ async fn main() -> anyhow::Result<()> {
             let settings = Settings {
                 open_registration: registration == Registration::Open,
                 secure_cookies: public_url.starts_with("https://"),
+                events_per_minute,
             };
             let db = database.pool()?;
             let state = AppState::new(db.clone(), shell, settings);
             serve(listen.listen_addr, state, db).await
+        }
+        Command::Worker {
+            database,
+            concurrency,
+            event_retention_days,
+        } => {
+            let settings = worker::Settings {
+                concurrency,
+                event_retention_days,
+            };
+            let (stop, stopping) = tokio::sync::watch::channel(false);
+            tokio::spawn(async move {
+                shutdown_signal().await;
+                stop.send_replace(true);
+            });
+            tracing::info!(concurrency, "the worker is running");
+            worker::run(database.pool()?, settings, stopping).await;
+            tracing::info!("shut down cleanly");
+            Ok(())
         }
         Command::Migrate { database } => {
             suzzai_db::migrate(&database.pool()?).await?;

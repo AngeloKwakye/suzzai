@@ -114,6 +114,8 @@ nav {
 
 main {
   display: grid;
+  /* Lets wide content, such as stack traces, scroll inside its card. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   max-width: 48rem;
   margin: 0 auto;

@@ -12,6 +12,9 @@ This project follows [Semantic Versioning](https://semver.org).
 - Applications, environments and SDK keys that can be revoked.
 - An audit log of changes to organizations. It has no page yet.
 - `suzzai reset-password` command.
+- An API that receives events, and `suzzai worker` to process them.
+- Node.js SDK with Express support, and Laravel SDK. Neither is published yet.
+- Pages that list an application's events and show their details.
 
 ### Changed
 

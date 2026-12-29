@@ -1,0 +1,132 @@
+{
+  "description": "Every SDK and the server must produce exactly these results.",
+  "text": [
+    {
+      "name": "private key",
+      "input": "key -----BEGIN RSA PRIVATE KEY-----\nMIIEow\nabc=\n-----END RSA PRIVATE KEY----- end",
+      "expected": "key [redacted] end"
+    },
+    {
+      "name": "database URL",
+      "input": "connect postgres://app:hunter2@db:5432/shop failed",
+      "expected": "connect postgres://app:[redacted]@db:5432/shop failed"
+    },
+    {
+      "name": "URL password containing @",
+      "input": "mysql://root:p@ss@db/x",
+      "expected": "mysql://root:[redacted]@db/x"
+    },
+    {
+      "name": "bearer token",
+      "input": "sent Bearer abcdef1234567890",
+      "expected": "sent Bearer [redacted]"
+    },
+    {
+      "name": "authorization header to end of line",
+      "input": "Authorization: Basic dXNlcjpwYXNz extra\nnext line",
+      "expected": "Authorization: [redacted]\nnext line"
+    },
+    {
+      "name": "every cookie in the header",
+      "input": "Cookie: a=1; session=xyz\nHost: x",
+      "expected": "Cookie: [redacted]\nHost: x"
+    },
+    {
+      "name": "JSON web token",
+      "input": "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl rejected",
+      "expected": "jwt [redacted] rejected"
+    },
+    {
+      "name": "suzzai key",
+      "input": "key szi_0123456789abcdef0123456789abcdef used",
+      "expected": "key [redacted] used"
+    },
+    {
+      "name": "GitHub token",
+      "input": "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+      "expected": "[redacted]"
+    },
+    {
+      "name": "AWS access key",
+      "input": "AKIAIOSFODNN7EXAMPLE denied",
+      "expected": "[redacted] denied"
+    },
+    {
+      "name": "query parameter",
+      "input": "GET /cb?access_token=abc123&page=2",
+      "expected": "GET /cb?access_token=[redacted]&page=2"
+    },
+    {
+      "name": "JSON field",
+      "input": "{\"password\":\"hunter 2\",\"name\":\"Ada\"}",
+      "expected": "{\"password\":[redacted],\"name\":\"Ada\"}"
+    },
+    {
+      "name": "PHP array",
+      "input": "'api_key' => 'abc', 'n' => 1",
+      "expected": "'api_key' => [redacted], 'n' => 1"
+    },
+    {
+      "name": "assignment",
+      "input": "DB_PASSWORD=hunter2 set",
+      "expected": "DB_PASSWORD=[redacted] set"
+    },
+    {
+      "name": "card number",
+      "input": "card 4242 4242 4242 4242 declined",
+      "expected": "card [redacted] declined"
+    },
+    {
+      "name": "keeps other long numbers",
+      "input": "order 1234567890123456 failed",
+      "expected": "order 1234567890123456 failed"
+    },
+    {
+      "name": "keeps JavaScript frames",
+      "input": "at resetPassword (/app/token.js:12:5)",
+      "expected": "at resetPassword (/app/token.js:12:5)"
+    },
+    {
+      "name": "keeps PHP frames",
+      "input": "#0 /app/Token.php(12): App\\PasswordController::store()",
+      "expected": "#0 /app/Token.php(12): App\\PasswordController::store()"
+    },
+    {
+      "name": "keeps parser errors",
+      "input": "Unexpected token '}' in JSON",
+      "expected": "Unexpected token '}' in JSON"
+    },
+    {
+      "name": "keeps plain text",
+      "input": "Basic authentication is required",
+      "expected": "Basic authentication is required"
+    },
+    {
+      "name": "keeps accents and emoji",
+      "input": "échec du paiement 💥",
+      "expected": "échec du paiement 💥"
+    }
+  ],
+  "names": {
+    "secret": [
+      "password",
+      "DB_PASSWORD",
+      "apiKey",
+      "api-key",
+      "X-Auth-Token",
+      "client_secret",
+      "Cookie",
+      "sessionId",
+      "credentials",
+      "cvv"
+    ],
+    "safe": [
+      "region",
+      "author",
+      "path",
+      "name",
+      "customer",
+      "keyboard"
+    ]
+  }
+}
