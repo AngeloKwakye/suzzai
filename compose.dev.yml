@@ -1,0 +1,38 @@
+# Development tools in containers. See CONTRIBUTING.md.
+name: suzzai-dev
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: suzzai
+      POSTGRES_PASSWORD: suzzai
+    # Development data is disposable, so trade durability for speed.
+    command: ["-c", "fsync=off", "-c", "full_page_writes=off"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U suzzai"]
+      interval: 2s
+      retries: 30
+
+  rust:
+    build:
+      context: deploy
+      dockerfile: dev.Dockerfile
+    working_dir: /src
+    environment:
+      DATABASE_URL: postgres://suzzai:suzzai@postgres:5432/suzzai
+      SUZZAI_DATABASE_URL: postgres://suzzai:suzzai@postgres:5432/suzzai
+      SUZZAI_LISTEN_ADDR: 0.0.0.0:8080
+    volumes:
+      - .:/src
+      - target:/src/target
+      - cargo:/usr/local/cargo/registry
+    ports:
+      - "127.0.0.1:${SUZZAI_PORT:-8080}:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["sh", "-c", "cargo run -- migrate && cargo run -- serve --vite-dev-url http://localhost:5173"]
+
+volumes:
+  target:
+  cargo:

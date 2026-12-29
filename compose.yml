@@ -1,0 +1,51 @@
+name: suzzai-community
+
+x-suzzai: &suzzai
+  image: suzzai:local
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+  environment:
+    SUZZAI_DATABASE_URL: postgres://suzzai:${POSTGRES_PASSWORD:?copy .env.example to .env and set it}@postgres:5432/suzzai
+    SUZZAI_LOG: ${SUZZAI_LOG:-info}
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: suzzai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set it}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # -h avoids passing against the temporary server used during first setup.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U suzzai"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *suzzai
+    command: ["migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  server:
+    <<: *suzzai
+    ports:
+      - "${SUZZAI_BIND:-127.0.0.1}:${SUZZAI_PORT:-8080}:8080"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "suzzai", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres:
