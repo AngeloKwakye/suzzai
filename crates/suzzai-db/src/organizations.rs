@@ -20,6 +20,12 @@ pub struct Membership {
     pub role: Role,
 }
 
+impl Membership {
+    pub fn organization_id(&self) -> Uuid {
+        self.organization_id
+    }
+}
+
 const MEMBERSHIP: &str = "SELECT o.id AS organization_id, m.user_id, o.name, o.slug, m.role
      FROM organization_members m JOIN organizations o ON o.id = m.organization_id
      WHERE m.user_id = $1 AND ($2::text IS NULL OR o.slug = $2)

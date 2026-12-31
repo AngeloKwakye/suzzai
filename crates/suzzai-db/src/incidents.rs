@@ -7,12 +7,16 @@ use sqlx::{PgConnection, PgPool};
 use suzzai_core::incident::{Recurrence, Severity, Status};
 use uuid::Uuid;
 
-use crate::{Error, Membership, Result, audit};
+use crate::{
+    Error, Membership, Result, audit,
+    investigations::{self, Trigger},
+};
 
 const PAGE_SIZE: i64 = 50;
 
-/// Opens or reopens the issue's incident if a new event calls for it. The
-/// caller must have locked the issue.
+/// Opens or reopens the issue's incident if a new event calls for it, and
+/// starts an investigation if there is something new to find out. The caller
+/// must have locked the issue.
 pub(crate) async fn event_received(
     conn: &mut PgConnection,
     organization_id: Uuid,
@@ -21,21 +25,22 @@ pub(crate) async fn event_received(
     received_at: DateTime<Utc>,
     reopen_window: TimeDelta,
 ) -> Result<()> {
-    let latest: Option<(Uuid, Option<DateTime<Utc>>)> = sqlx::query_as(
-        "SELECT id, resolved_at FROM incidents WHERE issue_id = $1
+    let latest: Option<(Uuid, Option<DateTime<Utc>>, String)> = sqlx::query_as(
+        "SELECT id, resolved_at, status FROM incidents WHERE issue_id = $1
          ORDER BY status <> 'resolved' DESC, resolved_at DESC LIMIT 1 FOR UPDATE",
     )
     .bind(issue_id)
     .fetch_optional(&mut *conn)
     .await?;
     let recurrence = match latest {
-        Some((_, resolved_at)) => Recurrence::decide(resolved_at, received_at, reopen_window),
+        Some((_, resolved_at, _)) => Recurrence::decide(resolved_at, received_at, reopen_window),
         None => Recurrence::OpenAnother,
     };
-    match (recurrence, latest) {
-        (Recurrence::Reopen, Some((id, _))) => {
+    let (id, trigger) = match (recurrence, latest) {
+        (Recurrence::Reopen, Some((id, ..))) => {
             write_status(conn, id, Status::Open).await?;
-            add_activity(conn, organization_id, id, None, "reopened", json!({})).await
+            add_activity(conn, organization_id, id, None, "reopened", json!({})).await?;
+            (id, Trigger::Reopened)
         }
         (Recurrence::OpenAnother, _) => {
             let id = sqlx::query_scalar(
@@ -47,10 +52,19 @@ pub(crate) async fn event_received(
             .bind(severity.as_str())
             .fetch_one(&mut *conn)
             .await?;
-            add_activity(conn, organization_id, id, None, "opened", json!({})).await
+            add_activity(conn, organization_id, id, None, "opened", json!({})).await?;
+            (id, Trigger::Opened)
         }
-        _ => Ok(()),
-    }
+        (Recurrence::Covered, Some((id, None, status)))
+            if severity == Severity::Critical
+                && status != Status::Ignored.as_str()
+                && !investigations::knows_critical(conn, id).await? =>
+        {
+            (id, Trigger::Critical)
+        }
+        _ => return Ok(()),
+    };
+    investigations::start(conn, organization_id, id, trigger).await
 }
 
 #[derive(Default)]
@@ -286,7 +300,7 @@ async fn write_status(conn: &mut PgConnection, id: Uuid, status: Status) -> Resu
 }
 
 /// Adds what a person did to the timeline and to the audit log.
-async fn record(
+pub(crate) async fn record(
     conn: &mut PgConnection,
     org: &Membership,
     id: Uuid,
@@ -306,7 +320,7 @@ async fn record(
     add_activity(conn, org.organization_id, id, Some(org.user_id), kind, data).await
 }
 
-async fn add_activity(
+pub(crate) async fn add_activity(
     conn: &mut PgConnection,
     organization_id: Uuid,
     incident_id: Uuid,

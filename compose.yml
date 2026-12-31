@@ -14,6 +14,8 @@ x-suzzai: &suzzai
     SUZZAI_EVENT_RETENTION_DAYS: ${SUZZAI_EVENT_RETENTION_DAYS:-30}
     SUZZAI_REOPEN_DAYS: ${SUZZAI_REOPEN_DAYS:-7}
     SUZZAI_WORKER_CONCURRENCY: ${SUZZAI_WORKER_CONCURRENCY:-4}
+    SUZZAI_ENCRYPTION_KEY: ${SUZZAI_ENCRYPTION_KEY:-}
+    SUZZAI_AI_PRIVATE_ADDRESSES: ${SUZZAI_AI_PRIVATE_ADDRESSES:-allow}
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -57,6 +59,9 @@ services:
   worker:
     <<: *suzzai
     command: ["worker"]
+    # Lets the worker use a model that runs on this machine, for example with
+    # Ollama, as http://host.docker.internal:11434/v1.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

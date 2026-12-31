@@ -1,7 +1,9 @@
 import type {
+  AiProvider,
   Framework,
   IncidentSeverity,
   IncidentStatus,
+  Risk,
   Role,
   Severity,
 } from "./types";
@@ -73,6 +75,25 @@ export const incidentStatus = {
 } as const satisfies Record<IncidentStatus, { label: string; variant: string }>;
 
 const numberFormat = new Intl.NumberFormat();
+
+export const formatNumber = (count: number) => numberFormat.format(count);
+
+/** The names to show, and the models to suggest. */
+export const aiProviders: Record<AiProvider, { label: string; model: string }> =
+  {
+    anthropic: { label: "Anthropic", model: "claude-opus-5-6" },
+    openai: { label: "OpenAI", model: "" },
+    openai_compatible: {
+      label: "OpenAI-compatible, such as Ollama",
+      model: "",
+    },
+  };
+
+export const riskVariant = {
+  low: "success",
+  medium: "warning",
+  high: "danger",
+} as const satisfies Record<Risk, string>;
 
 export const formatTimes = (count: number) =>
   count === 1 ? "once" : `${numberFormat.format(count)} times`;

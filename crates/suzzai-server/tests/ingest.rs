@@ -3,11 +3,10 @@
 mod common;
 
 use axum::http::{StatusCode, header};
-use common::{BATCH, EVENTS, event, set_up};
+use common::{BATCH, EVENTS, event, set_up, worker};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use suzzai_db::cleanup;
-use suzzai_server::worker;
+use suzzai_db::{cleanup, jobs::Lane};
 
 async fn count(db: &PgPool, table: &'static str) -> i64 {
     let sql = match table {
@@ -30,8 +29,8 @@ async fn an_event_is_received_processed_and_shown_without_secrets(db: PgPool) {
         json!({"accepted": 1, "duplicates": 0, "rejected": []})
     );
 
-    assert!(worker::run_next(&db, 7).await.unwrap());
-    assert!(!worker::run_next(&db, 7).await.unwrap());
+    assert!(worker(&db).run_next(Lane::Events).await.unwrap());
+    assert!(!worker(&db).run_next(Lane::Events).await.unwrap());
     let environment = &ada.get(&app).await.page["props"]["environments"][0];
     assert!(environment["last_event_at"].is_string());
 
@@ -130,13 +129,18 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
     sdk.send(EVENTS, event("x").to_string()).await;
 
     // A worker takes the job and dies. Nobody else gets it until its lock ends.
-    assert!(suzzai_db::jobs::claim(&db).await.unwrap().is_some());
-    assert!(!worker::run_next(&db, 7).await.unwrap());
+    assert!(
+        suzzai_db::jobs::claim(&db, Lane::Events)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(!worker(&db).run_next(Lane::Events).await.unwrap());
     sqlx::query("UPDATE jobs SET locked_until = now()")
         .execute(&db)
         .await
         .unwrap();
-    assert!(worker::run_next(&db, 7).await.unwrap());
+    assert!(worker(&db).run_next(Lane::Events).await.unwrap());
     assert_eq!(count(&db, "jobs").await, 0);
 
     // A job this version can't do is retried, then kept as failed.
@@ -145,9 +149,9 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
         .await
         .unwrap();
     for _ in 0..10 {
-        assert!(worker::run_next(&db, 7).await.unwrap());
+        assert!(worker(&db).run_next(Lane::Events).await.unwrap());
         assert!(
-            !worker::run_next(&db, 7).await.unwrap(),
+            !worker(&db).run_next(Lane::Events).await.unwrap(),
             "waits before trying again"
         );
         sqlx::query("UPDATE jobs SET run_at = now()")
@@ -155,7 +159,7 @@ async fn jobs_survive_crashes_and_give_up_eventually(db: PgPool) {
             .await
             .unwrap();
     }
-    assert!(!worker::run_next(&db, 7).await.unwrap());
+    assert!(!worker(&db).run_next(Lane::Events).await.unwrap());
     let error: String =
         sqlx::query_scalar("SELECT last_error FROM jobs WHERE failed_at IS NOT NULL")
             .fetch_one(&db)

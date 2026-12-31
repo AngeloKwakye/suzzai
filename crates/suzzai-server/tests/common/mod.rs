@@ -11,7 +11,10 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use suzzai_server::{AppState, Settings, inertia::Shell, router};
+use suzzai_core::vault::Vault;
+use suzzai_db::jobs::Lane;
+use suzzai_providers::{Network, ai};
+use suzzai_server::{AppState, Settings, inertia::Shell, router, worker::Worker};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -128,7 +131,26 @@ pub const OPEN: Settings = Settings {
     open_registration: true,
     secure_cookies: false,
     events_per_minute: 1000,
+    vault: Some(VAULT),
 };
+
+pub const VAULT: Vault = Vault::new([7; 32]);
+
+/// A worker as it runs by default.
+pub fn worker(db: &PgPool) -> Worker {
+    Worker {
+        db: db.clone(),
+        reopen_days: 7,
+        ai: ai::Client::new(Network::Any).unwrap(),
+        vault: Some(VAULT),
+    }
+}
+
+/// Processes every waiting event.
+pub async fn work(db: &PgPool) {
+    let worker = worker(db);
+    while worker.run_next(Lane::Events).await.unwrap() {}
+}
 
 /// Registers someone with their own organization, and returns its path.
 pub async fn owner(db: &PgPool, name: &str) -> (Browser, String) {

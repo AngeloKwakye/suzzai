@@ -84,6 +84,21 @@ pub async fn create_environment(
     Ok(to_application(&org.slug, id))
 }
 
+#[derive(Deserialize)]
+pub struct AiForm {
+    enabled: bool,
+}
+
+pub async fn set_ai_enabled(
+    State(state): State<AppState>,
+    ManagesOrg(InOrg { org, .. }): ManagesOrg,
+    Path((_, id, environment)): Path<(String, Uuid, Uuid)>,
+    Form(form): Form<AiForm>,
+) -> PageResult {
+    applications::set_ai_enabled(&state.db, &org, id, environment, form.enabled).await?;
+    Ok(to_application(&org.slug, id))
+}
+
 /// Responds with the page itself instead of redirecting, because this is the
 /// only moment the new key exists in plain text.
 pub async fn create_key(

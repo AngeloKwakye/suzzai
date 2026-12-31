@@ -8,7 +8,7 @@ import Incidents from "./Incidents.vue";
 vi.mock("@inertiajs/vue3", () => ({
   Link: { props: ["href"], template: "<a :href='href'><slot /></a>" },
   router: { post: vi.fn(), get: vi.fn() },
-  usePoll: vi.fn(),
+  usePoll: () => ({ start: vi.fn(), stop: vi.fn() }),
 }));
 
 afterEach(() => vi.clearAllMocks());
@@ -55,6 +55,8 @@ it("offers the allowed changes and tells what happened", async () => {
       issueId: "s1",
       nextStatuses: ["acknowledged", "resolved"],
       latestEvent: null,
+      investigations: [],
+      hasAi: false,
       activity,
       members: [],
       errors: {},

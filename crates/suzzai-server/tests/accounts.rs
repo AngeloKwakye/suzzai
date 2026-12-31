@@ -110,6 +110,7 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
         .as_str()
         .unwrap()
         .to_owned();
+    ada.post(&format!("{org}/ai"), ai_settings()).await;
     let before = snapshot(&db).await;
 
     let (mut eve, eves_org) = owner(&db, "eve").await;
@@ -126,6 +127,11 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 json!({"name": "x"}),
             ),
             ("DELETE", format!("{app}/keys/{key}"), Value::Null),
+            (
+                "POST",
+                format!("{app}/environments/{environment}/ai"),
+                json!({"enabled": false}),
+            ),
             ("GET", format!("{app}/events"), Value::Null),
             ("GET", format!("{app}/events/{event}"), Value::Null),
             ("GET", format!("{app}/issues"), Value::Null),
@@ -144,6 +150,11 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 "POST",
                 format!("{base}/incidents/{incident}/assignee"),
                 json!({"assignee_id": bob}),
+            ),
+            (
+                "POST",
+                format!("{base}/incidents/{incident}/investigations"),
+                json!({}),
             ),
             (
                 "POST",
@@ -167,6 +178,9 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 ),
                 ("GET", format!("{org}/members"), Value::Null),
                 ("GET", format!("{org}/incidents"), Value::Null),
+                ("GET", format!("{org}/ai"), Value::Null),
+                ("POST", format!("{org}/ai"), ai_settings()),
+                ("DELETE", format!("{org}/ai"), Value::Null),
                 (
                     "POST",
                     format!("{org}/invitations"),
@@ -188,13 +202,21 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
     assert!(before.iter().all(|row| after.contains(row)));
 }
 
+fn ai_settings() -> Value {
+    json!({
+        "provider": "openai_compatible", "model": "m", "base_url": "http://localhost/v1",
+        "api_key": "", "automatic": false, "daily_limit": 5,
+    })
+}
+
 /// Everything an outsider might have changed.
 async fn snapshot(db: &PgPool) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT t::text FROM applications t UNION ALL SELECT t::text FROM environments t
          UNION ALL SELECT t::text FROM api_keys t UNION ALL SELECT t::text FROM invitations t
          UNION ALL SELECT t::text FROM organization_members t
-         UNION ALL SELECT t::text FROM events t UNION ALL SELECT t::text FROM incidents t",
+         UNION ALL SELECT t::text FROM events t UNION ALL SELECT t::text FROM incidents t
+         UNION ALL SELECT t::text FROM ai_providers t",
     )
     .fetch_all(db)
     .await
@@ -241,6 +263,14 @@ async fn roles_limit_what_people_can_do(db: PgPool) {
             format!("{app}/environments/{environment}/keys"),
             json!({"name": "x"}),
         ),
+        (
+            "POST",
+            format!("{app}/environments/{environment}/ai"),
+            json!({"enabled": false}),
+        ),
+        ("GET", format!("{org}/ai"), Value::Null),
+        ("POST", format!("{org}/ai"), ai_settings()),
+        ("DELETE", format!("{org}/ai"), Value::Null),
         (
             "POST",
             format!("{org}/invitations"),

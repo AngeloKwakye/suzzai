@@ -3,12 +3,14 @@
 //! Functions that touch an organization's data take a [`Membership`], which can
 //! only be loaded for someone who belongs to that organization.
 
+pub mod ai;
 pub mod applications;
 mod audit;
 pub mod cleanup;
 mod error;
 pub mod events;
 pub mod incidents;
+pub mod investigations;
 pub mod invitations;
 pub mod issues;
 pub mod jobs;

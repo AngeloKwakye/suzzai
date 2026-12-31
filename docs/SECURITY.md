@@ -7,9 +7,8 @@ To report a vulnerability, see the [security policy](../SECURITY.md).
 - **Untrusted text in pages:** Vue escapes values it renders. Page data embedded in HTML is escaped so that it can't end its script tag.
 - **Browser protections:** a content security policy that blocks inline scripts, plus headers against framing and content sniffing.
 - **Containers:** the server runs as a non-root user with a read-only file system, no Linux capabilities and no shell. PostgreSQL is not published to the host.
-- **Secrets:** the database URL is hidden from command help and left out of error messages.
+- **Secrets:** the database URL and encryption key are hidden from command help and left out of error messages.
 - **Rust:** `unsafe` code is forbidden in this workspace.
-
 - **Passwords:** hashed with Argon2id. Login allows 10 attempts per email and address in 15 minutes, and doesn't reveal whether an account exists.
 - **Sessions:** random tokens in `HttpOnly`, `SameSite=Lax` cookies, stored only as hashes. Cookies are also limited to HTTPS when `SUZZAI_PUBLIC_URL` uses it.
 - **Requests from other sites:** anything that changes data is refused unless the browser says it came from suzzai itself.
@@ -19,19 +18,18 @@ To report a vulnerability, see the [security policy](../SECURITY.md).
 - **Redaction:** SDKs remove passwords, tokens, keys and card numbers before sending, and the server repeats it before storing. Shared test cases keep them in step.
 - **SDKs:** they never throw into the application, hold a limited number of events, use timeouts, and don't follow redirects, which could leak the key.
 - **Retention:** events are deleted after 30 days unless configured otherwise.
-- **Audit log:** changes to organizations, members, invitations, applications, keys and incidents are recorded in the same transaction as the change.
-
-## Required before the related feature ships
-
-| Feature | Requirement |
-|---|---|
-| Provider credentials | Encrypted at rest, never returned by the API or logged |
-| AI investigation | Telemetry treated as untrusted data; output validated; no tools that change anything |
-| Custom AI endpoints | Private network addresses blocked when hosted; allowed when self-hosted so that Ollama works |
+- **AI provider keys:** encrypted with ChaCha20-Poly1305 and tied to their organization. They are never sent back to the browser, which only gets the last 4 characters. A saved key is dropped when the provider or address changes, so it can't be sent to a new address.
+- **AI prompts:** events are passed as data, apart from the instructions, and the model is told not to follow anything in them. It has no tools. Email addresses, user IDs and request IDs are left out.
+- **AI answers:** checked for format and length, must cite events that were sent, and are shown as plain text. They never change an incident.
+- **AI provider addresses:** checked when connecting, so a DNS change can't get around it. Redirects aren't followed. Link-local addresses are always blocked, and `SUZZAI_AI_PRIVATE_ADDRESSES=block` blocks all private ones.
+- **Audit log:** changes to organizations, members, invitations, applications, keys, AI settings and incidents are recorded in the same transaction as the change.
 
 ## Known gaps
 
-- Redaction recognizes patterns, so it can miss a secret in an unusual form or a name the rules don't know. Personal data in error messages, such as email addresses, is not removed.
+- Redaction recognizes patterns, so it can miss a secret in an unusual form or a name the rules don't know. Personal data in error messages, such as email addresses, is stored. Before it goes to an AI model, only email addresses are removed.
+- An AI answer can be wrong, or steered by text that an attacker put into an error message. People have to check it.
+- There is no command to change the encryption key. After changing it, AI provider keys have to be entered again.
+- Private addresses of AI providers are allowed unless you block them, so that models on your own machines work.
 - Requests with a wrong SDK key are not limited per address. Add that in the reverse proxy if suzzai is public.
 - There is no TLS termination. Put a reverse proxy in front before exposing suzzai beyond your machine.
 - Email addresses aren't verified, and there is no "forgot password" email. An administrator can run `suzzai reset-password`.

@@ -5,7 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-export POSTGRES_PASSWORD=smoketest SUZZAI_BIND=127.0.0.1 SUZZAI_PORT="${SMOKE_PORT:-18080}"
+export POSTGRES_PASSWORD=smoketest
+export SUZZAI_ENCRYPTION_KEY=00000000000000000000000000000000000000000000000000000000000000ff
+export SUZZAI_BIND=127.0.0.1 SUZZAI_PORT="${SMOKE_PORT:-18080}"
 base="http://127.0.0.1:$SUZZAI_PORT"
 compose() { docker compose --env-file /dev/null -p suzzai-smoke -f compose.yml "$@"; }
 cleanup() {

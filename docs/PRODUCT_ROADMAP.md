@@ -7,9 +7,9 @@
 | 0. Foundation | Everything starts locally and CI runs | Done |
 | 1. Accounts and applications | A signed-in user can create an application and issue an environment key | Done |
 | 2. Telemetry | Sample Node.js and Laravel apps deliver sanitized exceptions | Done |
-| 3. Issues and incidents | Repeated exceptions group together and can be managed | In review |
-| 4. AI investigation | A new incident gets an investigation that cites its evidence | Next |
-| 5. Notifications | An engineer receives a useful incident report | Planned |
+| 3. Issues and incidents | Repeated exceptions group together and can be managed | Done |
+| 4. AI investigation | A new incident gets an investigation that cites its evidence | In review |
+| 5. Notifications | An engineer receives a useful incident report | Next |
 | 6. Hardening and release | The V1 acceptance tests pass | Planned |
 
 ## Later

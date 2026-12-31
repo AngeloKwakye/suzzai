@@ -6,6 +6,7 @@ import {
   Field,
   Input,
   Message,
+  Switch,
   Tag,
   confirmAction,
 } from "vael-ui";
@@ -53,6 +54,14 @@ const { name: environmentName } = environmentForm.model;
 function addEnvironment() {
   environmentForm.reset();
   addingEnvironment.value = true;
+}
+
+function setAi(environment: Environment, enabled: boolean) {
+  router.post(
+    `${base.value}/environments/${environment.id}/ai`,
+    { enabled },
+    { preserveScroll: true },
+  );
 }
 
 const keyEnvironment = ref<Environment>();
@@ -164,6 +173,12 @@ function keyDetails(key: ApiKey) {
         >
           Create key
         </Button>
+        <Switch
+          size="sm"
+          :model-value="environment.ai_enabled"
+          :label="`AI may investigate ${environment.name}`"
+          @update:model-value="setAi(environment, $event)"
+        />
       </template>
     </Card>
 

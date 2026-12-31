@@ -2,6 +2,7 @@
 import { Head, Link, router, usePage } from "@inertiajs/vue3";
 import { Button, Menu } from "vael-ui";
 import { computed } from "vue";
+import { canManage } from "../format";
 import type { SignedInProps } from "../types";
 
 defineProps<{ title: string; description?: string }>();
@@ -32,6 +33,15 @@ const links = computed(() => {
       href: `${base}/members`,
       active: path.value === `${base}/members`,
     },
+    ...(canManage(current.value.role)
+      ? [
+          {
+            label: "AI",
+            href: `${base}/ai`,
+            active: path.value === `${base}/ai`,
+          },
+        ]
+      : []),
   ];
 });
 

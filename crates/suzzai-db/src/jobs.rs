@@ -15,6 +15,15 @@ const MAX_ATTEMPTS: i32 = 10;
 #[serde(tag = "kind", content = "payload", rename_all = "snake_case")]
 pub enum Work {
     ProcessEvent { id: Uuid },
+    Investigate { id: Uuid },
+}
+
+/// Which jobs to take. Investigations wait for an AI model for minutes, so
+/// they must not keep events from being processed.
+#[derive(Clone, Copy, Debug)]
+pub enum Lane {
+    Events,
+    Investigations,
 }
 
 #[derive(Debug)]
@@ -34,17 +43,18 @@ pub(crate) async fn push(conn: &mut PgConnection, work: &Work) -> Result<()> {
 }
 
 /// Takes the next due job, for up to 5 minutes.
-pub async fn claim(pool: &PgPool) -> Result<Option<Job>> {
+pub async fn claim(pool: &PgPool, lane: Lane) -> Result<Option<Job>> {
     let row: Option<(Uuid, i32, serde_json::Value)> = sqlx::query_as(
         "UPDATE jobs SET attempts = attempts + 1, locked_until = now() + interval '5 minutes'
          WHERE id = (
              SELECT id FROM jobs
-             WHERE failed_at IS NULL AND run_at <= now()
+             WHERE failed_at IS NULL AND run_at <= now() AND (kind = 'investigate') = $1
                AND (locked_until IS NULL OR locked_until <= now())
              ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
          )
          RETURNING id, attempts, jsonb_build_object('kind', kind, 'payload', payload)",
     )
+    .bind(matches!(lane, Lane::Investigations))
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(id, attempts, work)| Job {

@@ -2,8 +2,9 @@ use std::net::SocketAddr;
 
 use anyhow::Context;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use suzzai_core::{input, password, secret::Token};
+use suzzai_core::{input, password, secret::Token, vault::Vault};
 use suzzai_db::{PgPool, users};
+use suzzai_providers::{Network, ai};
 use suzzai_server::{AppState, Settings, dashboard, healthcheck, router, worker};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
@@ -36,6 +37,14 @@ enum Registration {
     Open,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum PrivateAddresses {
+    /// Needed for models on your own machines, for example with Ollama.
+    Allow,
+    /// For when you don't trust everyone who can sign up.
+    Block,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Run the API and dashboard.
@@ -59,6 +68,8 @@ enum Command {
         #[arg(long, env = "SUZZAI_EVENTS_PER_MINUTE", default_value_t = 1000,
               value_parser = clap::value_parser!(i32).range(1..))]
         events_per_minute: i32,
+        #[command(flatten)]
+        encryption: Encryption,
         /// Load the dashboard from a Vite dev server, for example
         /// `http://localhost:5173`. Only available in debug builds.
         #[cfg(debug_assertions)]
@@ -81,6 +92,11 @@ enum Command {
         /// problem returns. After that, a new incident opens.
         #[arg(long, env = "SUZZAI_REOPEN_DAYS", default_value_t = 7)]
         reopen_days: u32,
+        /// Whether AI providers may have a private address.
+        #[arg(long, env = "SUZZAI_AI_PRIVATE_ADDRESSES", default_value = "allow")]
+        ai_private_addresses: PrivateAddresses,
+        #[command(flatten)]
+        encryption: Encryption,
     },
     /// Apply pending database migrations, then exit.
     Migrate {
@@ -116,6 +132,30 @@ struct Database {
     database_max_connections: u32,
 }
 
+#[derive(Args)]
+struct Encryption {
+    /// Encrypts the API keys of AI providers: 64 hexadecimal digits, the same
+    /// for the server and its workers.
+    #[arg(
+        long,
+        env = "SUZZAI_ENCRYPTION_KEY",
+        hide_env_values = true,
+        default_value = ""
+    )]
+    encryption_key: String,
+}
+
+impl Encryption {
+    fn vault(&self) -> anyhow::Result<Option<Vault>> {
+        if self.encryption_key.is_empty() {
+            return Ok(None);
+        }
+        let vault = Vault::from_hex(&self.encryption_key);
+        let problem = "SUZZAI_ENCRYPTION_KEY must have 64 hexadecimal digits";
+        vault.context(problem).map(Some)
+    }
+}
+
 impl Database {
     fn pool(&self) -> anyhow::Result<PgPool> {
         // The underlying error can quote the URL, so it is not included.
@@ -142,6 +182,7 @@ async fn main() -> anyhow::Result<()> {
             public_url,
             registration,
             events_per_minute,
+            encryption,
             #[cfg(debug_assertions)]
             vite_dev_url,
         } => {
@@ -154,6 +195,7 @@ async fn main() -> anyhow::Result<()> {
                 open_registration: registration == Registration::Open,
                 secure_cookies: public_url.starts_with("https://"),
                 events_per_minute,
+                vault: encryption.vault()?,
             };
             let db = database.pool()?;
             let state = AppState::new(db.clone(), shell, settings);
@@ -164,11 +206,22 @@ async fn main() -> anyhow::Result<()> {
             concurrency,
             event_retention_days,
             reopen_days,
+            ai_private_addresses,
+            encryption,
         } => {
+            let network = match ai_private_addresses {
+                PrivateAddresses::Allow => Network::Any,
+                PrivateAddresses::Block => Network::PublicOnly,
+            };
+            let worker = worker::Worker {
+                db: database.pool()?,
+                reopen_days,
+                ai: ai::Client::new(network).context("could not set up HTTPS")?,
+                vault: encryption.vault()?,
+            };
             let settings = worker::Settings {
                 concurrency,
                 event_retention_days,
-                reopen_days,
             };
             let (stop, stopping) = tokio::sync::watch::channel(false);
             tokio::spawn(async move {
@@ -176,7 +229,7 @@ async fn main() -> anyhow::Result<()> {
                 stop.send_replace(true);
             });
             tracing::info!(concurrency, "the worker is running");
-            worker::run(database.pool()?, settings, stopping).await;
+            worker::run(worker, settings, stopping).await;
             tracing::info!("shut down cleanly");
             Ok(())
         }

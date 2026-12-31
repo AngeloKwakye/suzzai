@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -39,9 +40,9 @@ const cookies = new Map();
 let version = "";
 
 /** Does what the dashboard does in a browser. */
-async function visit(path, body) {
+async function visit(path, body, method = body ? "POST" : "GET") {
   const response = await fetch(base + path, {
-    method: body ? "POST" : "GET",
+    method,
     redirect: "manual",
     headers: {
       "content-type": "application/json",
@@ -101,12 +102,8 @@ function incidentsOf(organization, application, isExpected) {
   });
 }
 
-async function verifyIngestion(organization) {
-  const { location, apiKey } = await createApplication(
-    organization,
-    "Plain HTTP",
-    "other",
-  );
+/** Sends an event without an SDK. */
+async function send(apiKey, event) {
   const response = await fetch(`${base}/api/v1/ingest/events`, {
     method: "POST",
     headers: {
@@ -117,16 +114,92 @@ async function verifyIngestion(organization) {
       schema_version: "1.0",
       event_id: randomUUID(),
       type: "log",
-      severity: "info",
       occurred_at: new Date().toISOString(),
       service: { name: "verify" },
       sdk: { name: "verify", version: "1" },
-      message: "password=not-a-real-password",
+      ...event,
     }),
   });
   assert.equal(response.status, 202);
+}
+
+async function verifyIngestion(organization) {
+  const { location, apiKey } = await createApplication(
+    organization,
+    "Plain HTTP",
+    "other",
+  );
+  await send(apiKey, {
+    severity: "info",
+    message: "password=not-a-real-password",
+  });
   const [event] = await processedEvents(location, 1);
   assert.equal(event.title, "password=[redacted]");
+}
+
+/** Checks AI investigation with a stand-in for the model. */
+async function verifyInvestigation(organization) {
+  const key = randomBytes(16).toString("hex");
+  const requests = [];
+  const model = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push({ authorization: request.headers.authorization, body });
+    const answer = {
+      summary: "Verified",
+      severity: "low",
+      probable_cause: { description: "A test", confidence: 1 },
+      evidence: [{ event_id: "E1", explanation: "It says so" }],
+      affected_components: [],
+      recommended_actions: [],
+      limitations: [],
+    };
+    const message = { content: JSON.stringify(answer) };
+    response.setHeader("content-type", "application/json");
+    response.end(
+      JSON.stringify({ choices: [{ message, finish_reason: "stop" }] }),
+    );
+  });
+  // The worker runs in a container, so it can't reach 127.0.0.1.
+  await new Promise((resolve) => model.listen(0, "0.0.0.0", resolve));
+  try {
+    const { location } = await visit(`${organization}/ai`, {
+      provider: "openai_compatible",
+      model: "stand-in",
+      base_url: `http://host.docker.internal:${model.address().port}/v1`,
+      api_key: key,
+      automatic: true,
+      daily_limit: 5,
+    });
+    assert.equal(location, `${organization}/ai`);
+    const name = "Investigated";
+    const application = await createApplication(organization, name, "other");
+    await send(application.apiKey, {
+      severity: "error",
+      message: "Broken, password=not-a-real-password",
+    });
+    const [{ id }] = await incidentsOf(organization, name, () => true);
+    const { result, available_events } = await waitFor(
+      "the investigation",
+      async () => {
+        const { props } = await visit(`${organization}/incidents/${id}`);
+        const [investigation] = props.investigations;
+        return investigation.status === "completed" && investigation;
+      },
+    );
+    assert.equal(result.summary, "Verified");
+    const [event] = await processedEvents(application.location, 1);
+    assert.equal(result.evidence[0].event_id, event.id);
+    assert.deepEqual(available_events, [event.id]);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].authorization, `Bearer ${key}`);
+    assert(!requests[0].body.includes("not-a-real"), "The model saw a secret");
+    const settings = JSON.stringify(await visit(`${organization}/ai`));
+    assert(!settings.includes(key), "The settings page contains the key");
+    await visit(`${organization}/ai`, {}, "DELETE");
+  } finally {
+    model.close();
+  }
 }
 
 async function verifyExample(organization, name) {
@@ -212,6 +285,8 @@ const { location: organization } = await visit("/organizations/new", {
 });
 await verifyIngestion(organization);
 console.log("ingestion works");
+await verifyInvestigation(organization);
+console.log("AI investigation works");
 for (const name of names) {
   await verifyExample(organization, name);
   console.log(`the ${name} example works`);
