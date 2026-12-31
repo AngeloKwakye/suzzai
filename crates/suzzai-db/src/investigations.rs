@@ -7,6 +7,7 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use suzzai_core::{
     incident::Severity,
     investigation::{Analysis, Context, OtherIssue, PROMPT_VERSION, Release, Resolution, Sample},
+    report::Kind,
     telemetry::Event,
 };
 use uuid::Uuid;
@@ -14,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     Membership, Result, incidents,
     jobs::{self, Work},
+    notifications,
 };
 
 /// Why suzzai starts an investigation on its own.
@@ -432,6 +434,7 @@ pub async fn complete(
         let kind = "investigation_completed";
         incidents::add_activity(&mut tx, organization_id, incident_id, None, kind, json!({}))
             .await?;
+        notifications::announce(&mut tx, incident_id, Kind::Investigated).await?;
     }
     tx.commit().await?;
     Ok(())

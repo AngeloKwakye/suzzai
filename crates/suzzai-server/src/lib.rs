@@ -7,6 +7,7 @@ pub mod healthcheck;
 pub mod inertia;
 mod ingest;
 mod investigate;
+mod notify;
 mod pages;
 pub mod worker;
 
@@ -59,6 +60,8 @@ pub struct Settings {
     pub events_per_minute: i32,
     /// Encrypts the credentials that people save.
     pub vault: Option<Vault>,
+    /// Whether the workers have a mail server.
+    pub sends_email: bool,
 }
 
 impl Default for Settings {
@@ -68,6 +71,7 @@ impl Default for Settings {
             secure_cookies: false,
             events_per_minute: 1000,
             vault: None,
+            sends_email: false,
         }
     }
 }

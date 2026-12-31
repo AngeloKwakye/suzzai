@@ -92,6 +92,27 @@ pub fn base_url(value: &str) -> Checked {
     }
 }
 
+/// The address of a Slack webhook. Only Slack's own hosts are accepted, so that
+/// nobody can make suzzai send requests elsewhere.
+pub fn slack_webhook(value: &str) -> Checked {
+    let url = value.trim();
+    let path = [
+        "https://hooks.slack.com/services/",
+        "https://hooks.slack-gov.com/services/",
+    ]
+    .iter()
+    .find_map(|start| url.strip_prefix(start));
+    let valid = url.len() <= URL_MAX
+        && path.is_some_and(|path| {
+            !path.is_empty() && path.chars().all(|c| c.is_ascii_alphanumeric() || c == '/')
+        });
+    if valid {
+        Ok(url.to_owned())
+    } else {
+        Err("Enter an address that starts with https://hooks.slack.com/services/.")
+    }
+}
+
 /// Turns a name into the part of a URL that identifies an organization.
 pub fn slug(name: &str) -> String {
     let words: Vec<String> = name
@@ -140,6 +161,21 @@ mod tests {
             "https://a b",
         ] {
             assert!(base_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn webhooks_must_belong_to_slack() {
+        let url = "https://hooks.slack.com/services/T0/B0/x1";
+        assert_eq!(slack_webhook(&format!(" {url} ")), Ok(url.into()));
+        for bad in [
+            "",
+            "https://hooks.slack.com/services/",
+            "http://hooks.slack.com/services/T0/B0/x1",
+            "https://hooks.slack.com.evil.test/services/T0/B0/x1",
+            "https://hooks.slack.com/services/../x",
+        ] {
+            assert!(slack_webhook(bad).is_err(), "{bad}");
         }
     }
 

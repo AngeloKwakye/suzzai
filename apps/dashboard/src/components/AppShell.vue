@@ -40,6 +40,11 @@ const links = computed(() => {
             href: `${base}/ai`,
             active: path.value === `${base}/ai`,
           },
+          {
+            label: "Notifications",
+            href: `${base}/notifications`,
+            active: path.value === `${base}/notifications`,
+          },
         ]
       : []),
   ];
@@ -125,6 +130,7 @@ header {
 
 nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.25rem;
   margin-inline-end: auto;
 }

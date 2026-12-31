@@ -136,6 +136,10 @@ function describe({ kind, data, actor }: Activity) {
       return `${who} asked AI to investigate`;
     case "investigation_completed":
       return "AI finished an investigation";
+    case "notification_sent":
+      return `suzzai notified ${data.name}`;
+    case "notification_failed":
+      return `suzzai could not notify ${data.name}`;
     case "severity_changed":
       return `${who} changed the severity from ${data.from} to ${data.to}`;
     case "status_changed":

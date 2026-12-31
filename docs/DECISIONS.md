@@ -159,3 +159,21 @@ Newest last. Add a new entry instead of rewriting an old one.
 **Why:** A copy of the database alone must not reveal the API keys.
 
 **Cost:** One more setting to create and back up. suzzai starts without it, but then can't save API keys.
+
+## 21. A destination holds its own rules
+
+**Decision:** Store a Slack channel or email address together with the rules for what it hears about, instead of keeping connections and rules apart.
+
+**Why:** "Tell this channel about these incidents" is one thought, and one form. Most teams need only a few.
+
+**Cost:** Two sets of rules for one channel need two destinations.
+
+**Revisit when:** rules need escalation or quiet hours.
+
+## 22. Webhooks for Slack, one mail server for everyone
+
+**Decision:** Post to Slack through incoming webhooks. Send email through one SMTP server that the operator sets up.
+
+**Why:** Both work on any installation without registering an app with us. Accepting mail servers in the dashboard would let people make suzzai connect to private addresses.
+
+**Cost:** Slack messages can't be updated and have no working buttons. All organizations share one sender.

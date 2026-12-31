@@ -179,3 +179,31 @@ export interface Investigation {
   completed_at: string | null;
   available_events: string[];
 }
+
+export type Channel = "slack" | "email";
+
+export interface Destination {
+  id: string;
+  name: string;
+  channel: Channel;
+  email: string | null;
+  /** Null for every application, and for every environment. */
+  application_id: string | null;
+  application: string | null;
+  environment: string | null;
+  min_severity: IncidentSeverity;
+  on_opened: boolean;
+  on_investigated: boolean;
+}
+
+export interface Notification {
+  id: string;
+  destination: string;
+  kind: "test" | "opened" | "reopened" | "investigated";
+  incident_id: string | null;
+  title: string | null;
+  status: "queued" | "sent" | "failed";
+  attempts: number;
+  error: string | null;
+  created_at: string;
+}

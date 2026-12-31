@@ -2,9 +2,9 @@
 
 AI-assisted application monitoring and incident response that you can host yourself.
 
-suzzai captures errors from your applications, groups them into incidents, and investigates them with an AI model you choose. It will also notify the right engineer. People stay in control: suzzai suggests fixes and never applies them itself.
+suzzai captures errors from your applications, groups them into incidents, investigates them with an AI model you choose, and tells your team in Slack or by email. People stay in control: suzzai suggests fixes and never applies them itself.
 
-> **Status: early development.** You can invite people, register applications, collect errors from Node.js and Laravel, handle them as incidents, and let an AI model investigate them. Notifications are not built yet. See the [roadmap](docs/PRODUCT_ROADMAP.md).
+> **Status: early development.** You can invite people, register applications, collect errors from Node.js and Laravel, handle them as incidents, let an AI model investigate them, and get notified. The first release still needs hardening. See the [roadmap](docs/PRODUCT_ROADMAP.md).
 
 ## Run it
 
@@ -19,7 +19,7 @@ Open <http://localhost:8080> and create the first account. After that, people ne
 
 Then create an application and an SDK key, and add the SDK for [Node.js](packages/node-sdk) or [Laravel](packages/laravel-sdk) to your code. Other languages can use the [HTTP API](docs/TELEMETRY_SPEC.md). The SDKs aren't on npm or Packagist yet, so their guides explain how to use them from this repository.
 
-[Issues and incidents](docs/INCIDENTS.md) explains how errors are grouped and when an incident opens. [AI investigation](docs/AI_INVESTIGATION.md) explains how to connect a model, such as Claude, GPT or one that runs on your own machine with Ollama, and what is sent to it.
+[Issues and incidents](docs/INCIDENTS.md) explains how errors are grouped and when an incident opens. [AI investigation](docs/AI_INVESTIGATION.md) explains how to connect a model, such as Claude, GPT or one that runs on your own machine with Ollama, and what is sent to it. [Notifications](docs/NOTIFICATIONS.md) covers Slack and email.
 
 If someone forgets their password, give them a new one:
 

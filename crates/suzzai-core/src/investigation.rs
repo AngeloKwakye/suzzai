@@ -1,9 +1,8 @@
 //! What the AI is told about an incident, and what it may answer.
 
-use std::{fmt::Write, sync::LazyLock};
+use std::fmt::Write;
 
 use chrono::{DateTime, Utc};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -319,15 +318,7 @@ fn reference(index: usize) -> String {
 
 /// Removes email addresses, and cuts text that is too long.
 fn tidy(text: &str, max: usize) -> String {
-    // Addresses end in letters, unlike package versions such as express@5.1.0.
-    // In URLs, the @ can be encoded.
-    static EMAIL: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"[A-Za-z0-9._%+-]+(?:@|%40)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}").ok()
-    });
-    let text = match &*EMAIL {
-        Some(email) => email.replace_all(text, "[email]"),
-        None => text.into(),
-    };
+    let text = redact::emails(text);
     let mut short: String = text.chars().take(max).collect();
     if short.len() < text.len() {
         let _ = write!(short, "\n[cut]");
@@ -445,19 +436,6 @@ mod tests {
         );
         assert_eq!(input["other_issues"][0]["ref"], "E3");
         assert!(!prompt.system.contains("Shop"));
-    }
-
-    #[test]
-    fn email_addresses_are_recognized() {
-        let tidied = |text| tidy(text, 100);
-        assert_eq!(tidied("for a.b+c@mail.example.co.uk."), "for [email].");
-        assert_eq!(
-            tidied("/users/ada%40example.com/edit"),
-            "/users/[email]/edit"
-        );
-        for path in ["/.pnpm/express@5.1.0/index.js", "/@scope/pkg@1.0.0/a.js"] {
-            assert_eq!(tidied(path), path);
-        }
     }
 
     #[test]

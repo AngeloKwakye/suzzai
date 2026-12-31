@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use suzzai_core::vault::Vault;
 use suzzai_db::jobs::Lane;
-use suzzai_providers::{Network, ai};
+use suzzai_providers::{Network, ai, notify::Notifier};
 use suzzai_server::{AppState, Settings, inertia::Shell, router, worker::Worker};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -132,6 +132,7 @@ pub const OPEN: Settings = Settings {
     secure_cookies: false,
     events_per_minute: 1000,
     vault: Some(VAULT),
+    sends_email: true,
 };
 
 pub const VAULT: Vault = Vault::new([7; 32]);
@@ -142,6 +143,8 @@ pub fn worker(db: &PgPool) -> Worker {
         db: db.clone(),
         reopen_days: 7,
         ai: ai::Client::new(Network::Any).unwrap(),
+        notifier: Notifier::new(None).unwrap(),
+        public_url: "https://suzzai.test".into(),
         vault: Some(VAULT),
     }
 }

@@ -14,6 +14,7 @@ pub mod investigations;
 pub mod invitations;
 pub mod issues;
 pub mod jobs;
+pub mod notifications;
 pub mod organizations;
 pub mod rate_limits;
 pub mod sessions;

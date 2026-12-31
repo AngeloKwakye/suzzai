@@ -4,12 +4,15 @@
  *
  *   node examples/verify.mjs http://localhost:18080 express laravel
  *
+ * Set MAIL_PORT if the installation sends email to that port on this machine.
+ *
  * It creates the first account, so never point it at an installation in use.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -202,6 +205,65 @@ async function verifyInvestigation(organization) {
   }
 }
 
+/** Checks email with a stand-in for the mail server. */
+async function verifyNotifications(organization) {
+  let mail = "";
+  const server = createTcpServer((socket) => {
+    let inData = false;
+    let rest = "";
+    socket.on("error", () => {});
+    socket.write("220 verify\r\n");
+    socket.on("data", (chunk) => {
+      const lines = (rest + chunk).split("\r\n");
+      rest = lines.pop();
+      for (const line of lines) {
+        mail += `${line}\n`;
+        if (inData && line !== ".") continue;
+        inData = line === "DATA";
+        socket.write(inData ? "354 go on\r\n" : "250 ok\r\n");
+      }
+    });
+  });
+  // The worker runs in a container, so it can't reach 127.0.0.1.
+  await new Promise((resolve) =>
+    server.listen(Number(process.env.MAIL_PORT), "0.0.0.0", resolve),
+  );
+  try {
+    const name = "Notified";
+    const application = await createApplication(organization, name, "other");
+    const settings = `${organization}/notifications`;
+    const { location } = await visit(`${settings}/destinations`, {
+      name: "Verify",
+      channel: "email",
+      email: "team@example.com",
+      webhook: "",
+      application_id: application.location.split("/").pop(),
+      environment: null,
+      min_severity: "high",
+      on_opened: true,
+      on_investigated: false,
+    });
+    assert.equal(location, settings);
+    await send(application.apiKey, {
+      severity: "error",
+      message: "Broken, password=not-a-real-password",
+    });
+    const [{ id }] = await incidentsOf(organization, name, () => true);
+    await waitFor("the notification", async () => {
+      const { props } = await visit(settings);
+      return props.latest[0].status === "sent";
+    });
+    // Long lines are split, with "=" at the end.
+    mail = mail.replaceAll("=\n", "");
+    assert(mail.includes("RCPT TO:<team@example.com>"));
+    assert(mail.includes("Subject: New incident: Broken"));
+    assert(mail.includes(`${organization}/incidents/${id}`));
+    assert(!mail.includes("not-a-real"), "The email contains a secret");
+  } finally {
+    server.close();
+  }
+}
+
 async function verifyExample(organization, name) {
   const { framework, port, command, paths, expected } = examples[name];
   const { location, apiKey } = await createApplication(
@@ -287,6 +349,10 @@ await verifyIngestion(organization);
 console.log("ingestion works");
 await verifyInvestigation(organization);
 console.log("AI investigation works");
+if (process.env.MAIL_PORT) {
+  await verifyNotifications(organization);
+  console.log("notifications work");
+}
 for (const name of names) {
   await verifyExample(organization, name);
   console.log(`the ${name} example works`);

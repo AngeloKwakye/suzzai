@@ -9,11 +9,13 @@ publish.workspace = true
 
 [dependencies]
 anthropic.workspace = true
+lettre.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 suzzai-core.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 axum.workspace = true

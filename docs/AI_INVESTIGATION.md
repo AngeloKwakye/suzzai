@@ -6,7 +6,7 @@ You choose the provider and pay it directly. Until you set one up, nothing is se
 
 ## Set it up
 
-1. Set `SUZZAI_ENCRYPTION_KEY` in `.env`, and restart the server and worker. It encrypts the API keys that people save. Generate one with `openssl rand -hex 32`. Models that need no API key work without it.
+1. Set `SUZZAI_ENCRYPTION_KEY` in `.env`, and restart the server and worker. It encrypts the API keys and Slack webhooks that people save. Generate one with `openssl rand -hex 32`. Models that need no API key work without it.
 2. As an owner or admin, open **AI** in the dashboard.
 3. Choose a provider and a model, and enter the API key.
 
@@ -66,9 +66,9 @@ Collecting events and opening incidents continue as usual in the meantime.
 
 ## The encryption key
 
-Back it up separately from the database. If it is lost or changed, saved API keys can't be read, and you have to enter them again. Nothing else is affected.
+Back it up separately from the database. If it is lost or changed, saved API keys and Slack webhooks can't be read, and you have to enter them again. Nothing else is affected.
 
-To replace it, change `SUZZAI_ENCRYPTION_KEY`, restart the server and worker, and enter the API keys again.
+To replace it, change `SUZZAI_ENCRYPTION_KEY`, restart the server and worker, and enter the API keys and webhooks again.
 
 ## Hosting for people you don't trust
 

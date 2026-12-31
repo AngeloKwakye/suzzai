@@ -16,6 +16,8 @@ x-suzzai: &suzzai
     SUZZAI_WORKER_CONCURRENCY: ${SUZZAI_WORKER_CONCURRENCY:-4}
     SUZZAI_ENCRYPTION_KEY: ${SUZZAI_ENCRYPTION_KEY:-}
     SUZZAI_AI_PRIVATE_ADDRESSES: ${SUZZAI_AI_PRIVATE_ADDRESSES:-allow}
+    SUZZAI_SMTP_URL: ${SUZZAI_SMTP_URL:-}
+    SUZZAI_MAIL_FROM: ${SUZZAI_MAIL_FROM:-}
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]

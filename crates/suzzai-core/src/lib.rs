@@ -5,9 +5,10 @@ pub mod input;
 pub mod investigation;
 pub mod password;
 pub mod redact;
+pub mod report;
 mod role;
 pub mod secret;
 pub mod telemetry;
+pub mod vault;
 
 pub use role::Role;
-pub mod vault;

@@ -4,19 +4,23 @@ use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
-use suzzai_core::incident::{Recurrence, Severity, Status};
+use suzzai_core::{
+    incident::{Recurrence, Severity, Status},
+    report::Kind,
+};
 use uuid::Uuid;
 
 use crate::{
     Error, Membership, Result, audit,
     investigations::{self, Trigger},
+    notifications,
 };
 
 const PAGE_SIZE: i64 = 50;
 
 /// Opens or reopens the issue's incident if a new event calls for it, and
 /// starts an investigation if there is something new to find out. The caller
-/// must have locked the issue.
+/// must have locked the issue. Whoever wants to know is notified.
 pub(crate) async fn event_received(
     conn: &mut PgConnection,
     organization_id: Uuid,
@@ -40,6 +44,7 @@ pub(crate) async fn event_received(
         (Recurrence::Reopen, Some((id, ..))) => {
             write_status(conn, id, Status::Open).await?;
             add_activity(conn, organization_id, id, None, "reopened", json!({})).await?;
+            notifications::announce(conn, id, Kind::Reopened).await?;
             (id, Trigger::Reopened)
         }
         (Recurrence::OpenAnother, _) => {
@@ -53,6 +58,7 @@ pub(crate) async fn event_received(
             .fetch_one(&mut *conn)
             .await?;
             add_activity(conn, organization_id, id, None, "opened", json!({})).await?;
+            notifications::announce(conn, id, Kind::Opened).await?;
             (id, Trigger::Opened)
         }
         (Recurrence::Covered, Some((id, None, status)))

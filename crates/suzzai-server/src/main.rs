@@ -4,7 +4,10 @@ use anyhow::Context;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use suzzai_core::{input, password, secret::Token, vault::Vault};
 use suzzai_db::{PgPool, users};
-use suzzai_providers::{Network, ai};
+use suzzai_providers::{
+    Network, ai,
+    notify::{Mailer, Notifier},
+};
 use suzzai_server::{AppState, Settings, dashboard, healthcheck, router, worker};
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
@@ -70,6 +73,8 @@ enum Command {
         events_per_minute: i32,
         #[command(flatten)]
         encryption: Encryption,
+        #[command(flatten)]
+        mail: Mail,
         /// Load the dashboard from a Vite dev server, for example
         /// `http://localhost:5173`. Only available in debug builds.
         #[cfg(debug_assertions)]
@@ -97,6 +102,24 @@ enum Command {
         ai_private_addresses: PrivateAddresses,
         #[command(flatten)]
         encryption: Encryption,
+        /// The address people open in their browser, for links in notifications.
+        #[arg(
+            long,
+            env = "SUZZAI_PUBLIC_URL",
+            default_value = "http://localhost:8080"
+        )]
+        public_url: String,
+        /// The mail server, for example
+        /// `smtp://user:password@mail.example.com?tls=required`.
+        #[arg(
+            long,
+            env = "SUZZAI_SMTP_URL",
+            hide_env_values = true,
+            default_value = ""
+        )]
+        smtp_url: String,
+        #[command(flatten)]
+        mail: Mail,
     },
     /// Apply pending database migrations, then exit.
     Migrate {
@@ -130,6 +153,14 @@ struct Database {
     #[arg(long, env = "SUZZAI_DATABASE_MAX_CONNECTIONS", default_value_t = 10,
           value_parser = clap::value_parser!(u32).range(1..))]
     database_max_connections: u32,
+}
+
+#[derive(Args)]
+struct Mail {
+    /// The sender of email. The server only checks whether this is set, to know
+    /// whether its workers can send email.
+    #[arg(long, env = "SUZZAI_MAIL_FROM", default_value = "")]
+    mail_from: String,
 }
 
 #[derive(Args)]
@@ -183,6 +214,7 @@ async fn main() -> anyhow::Result<()> {
             registration,
             events_per_minute,
             encryption,
+            mail,
             #[cfg(debug_assertions)]
             vite_dev_url,
         } => {
@@ -196,6 +228,7 @@ async fn main() -> anyhow::Result<()> {
                 secure_cookies: public_url.starts_with("https://"),
                 events_per_minute,
                 vault: encryption.vault()?,
+                sends_email: !mail.mail_from.is_empty(),
             };
             let db = database.pool()?;
             let state = AppState::new(db.clone(), shell, settings);
@@ -208,7 +241,17 @@ async fn main() -> anyhow::Result<()> {
             reopen_days,
             ai_private_addresses,
             encryption,
+            public_url,
+            smtp_url,
+            mail: Mail { mail_from },
         } => {
+            let mailer = match (&*smtp_url, &*mail_from) {
+                ("", "") => None,
+                ("", _) | (_, "") => {
+                    anyhow::bail!("set both SUZZAI_SMTP_URL and SUZZAI_MAIL_FROM, or neither")
+                }
+                (url, from) => Some(Mailer::new(url, from).map_err(anyhow::Error::msg)?),
+            };
             let network = match ai_private_addresses {
                 PrivateAddresses::Allow => Network::Any,
                 PrivateAddresses::Block => Network::PublicOnly,
@@ -217,6 +260,8 @@ async fn main() -> anyhow::Result<()> {
                 db: database.pool()?,
                 reopen_days,
                 ai: ai::Client::new(network).context("could not set up HTTPS")?,
+                notifier: Notifier::new(mailer).context("could not set up HTTPS")?,
+                public_url,
                 vault: encryption.vault()?,
             };
             let settings = worker::Settings {

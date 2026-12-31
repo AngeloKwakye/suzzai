@@ -3,6 +3,7 @@ import type {
   Framework,
   IncidentSeverity,
   IncidentStatus,
+  Notification,
   Risk,
   Role,
   Severity,
@@ -97,3 +98,12 @@ export const riskVariant = {
 
 export const formatTimes = (count: number) =>
   count === 1 ? "once" : `${numberFormat.format(count)} times`;
+
+export const notificationStatus = {
+  queued: { label: "Waiting", variant: "info" },
+  sent: { label: "Sent", variant: "success" },
+  failed: { label: "Failed", variant: "danger" },
+} as const satisfies Record<
+  Notification["status"],
+  { label: string; variant: string }
+>;
