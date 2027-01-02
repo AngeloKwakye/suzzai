@@ -24,10 +24,11 @@ const PATTERNS: [pattern: RegExp, replacement: string][] = [
     `$1:${REDACTED}@`,
   ],
   [/(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED}`],
-  // JSON web tokens.
+  // JSON web tokens. Each run of characters is read once: a lookahead with a
+  // backreference never tries a shorter match.
   [
-    /eyJ[A-Za-z0-9_-]{5,1000}\.[A-Za-z0-9_-]{5,8000}\.[A-Za-z0-9_-]*/g,
-    REDACTED,
+    /(?<![A-Za-z0-9_-])(?=([A-Za-z0-9_-]*?)eyJ)\1eyJ(?=([A-Za-z0-9_-]{5,}))\2\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g,
+    `$1${REDACTED}`,
   ],
   // Keys with a well-known prefix.
   [
