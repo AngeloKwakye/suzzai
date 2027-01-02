@@ -111,6 +111,10 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
         .unwrap()
         .to_owned();
     ada.post(&format!("{org}/ai"), ai_settings()).await;
+    let destinations = format!("{org}/notifications/destinations");
+    ada.post(&destinations, destination()).await;
+    let page = ada.get(&format!("{org}/notifications")).await.page;
+    let destination_id = page["props"]["destinations"][0]["id"].as_str().unwrap();
     let before = snapshot(&db).await;
 
     let (mut eve, eves_org) = owner(&db, "eve").await;
@@ -156,6 +160,26 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 format!("{base}/incidents/{incident}/investigations"),
                 json!({}),
             ),
+            ("POST", format!("{base}/notifications/destinations"), {
+                let mut form = destination();
+                form["application_id"] = json!(app_id);
+                form
+            }),
+            (
+                "POST",
+                format!("{base}/notifications/destinations/{destination_id}"),
+                destination(),
+            ),
+            (
+                "POST",
+                format!("{base}/notifications/destinations/{destination_id}/test"),
+                json!({}),
+            ),
+            (
+                "DELETE",
+                format!("{base}/notifications/destinations/{destination_id}"),
+                Value::Null,
+            ),
             (
                 "POST",
                 format!("{base}/members/{bob}"),
@@ -181,6 +205,7 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
                 ("GET", format!("{org}/ai"), Value::Null),
                 ("POST", format!("{org}/ai"), ai_settings()),
                 ("DELETE", format!("{org}/ai"), Value::Null),
+                ("GET", format!("{org}/notifications"), Value::Null),
                 (
                     "POST",
                     format!("{org}/invitations"),
@@ -202,6 +227,17 @@ async fn another_organization_can_neither_see_nor_change_anything(db: PgPool) {
     assert!(before.iter().all(|row| after.contains(row)));
 }
 
+/// An ID that nothing has.
+const NOBODY: &str = "00000000-0000-0000-0000-000000000000";
+
+fn destination() -> Value {
+    json!({
+        "name": "On call", "channel": "email", "email": "team@example.com", "webhook": "",
+        "application_id": null, "environment": null, "min_severity": "high",
+        "on_opened": true, "on_investigated": true,
+    })
+}
+
 fn ai_settings() -> Value {
     json!({
         "provider": "openai_compatible", "model": "m", "base_url": "http://localhost/v1",
@@ -216,7 +252,8 @@ async fn snapshot(db: &PgPool) -> Vec<String> {
          UNION ALL SELECT t::text FROM api_keys t UNION ALL SELECT t::text FROM invitations t
          UNION ALL SELECT t::text FROM organization_members t
          UNION ALL SELECT t::text FROM events t UNION ALL SELECT t::text FROM incidents t
-         UNION ALL SELECT t::text FROM ai_providers t",
+         UNION ALL SELECT t::text FROM ai_providers t
+         UNION ALL SELECT t::text FROM destinations t",
     )
     .fetch_all(db)
     .await
@@ -271,6 +308,27 @@ async fn roles_limit_what_people_can_do(db: PgPool) {
         ("GET", format!("{org}/ai"), Value::Null),
         ("POST", format!("{org}/ai"), ai_settings()),
         ("DELETE", format!("{org}/ai"), Value::Null),
+        ("GET", format!("{org}/notifications"), Value::Null),
+        (
+            "POST",
+            format!("{org}/notifications/destinations"),
+            destination(),
+        ),
+        (
+            "POST",
+            format!("{org}/notifications/destinations/{NOBODY}"),
+            destination(),
+        ),
+        (
+            "POST",
+            format!("{org}/notifications/destinations/{NOBODY}/test"),
+            json!({}),
+        ),
+        (
+            "DELETE",
+            format!("{org}/notifications/destinations/{NOBODY}"),
+            Value::Null,
+        ),
         (
             "POST",
             format!("{org}/invitations"),

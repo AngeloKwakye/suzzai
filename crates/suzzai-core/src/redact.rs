@@ -76,6 +76,19 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| Rules {
     card: Regex::new(r"[0-9](?:[ -]?[0-9]){12,18}").expect("valid pattern"),
 });
 
+/// Removes email addresses. suzzai stores them, because they can explain an
+/// error, but doesn't pass them on to other services.
+pub fn emails(input: &str) -> String {
+    // Addresses end in letters, unlike package versions such as express@5.1.0.
+    // In URLs, the @ can be encoded.
+    #[allow(clippy::expect_used)]
+    static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"[A-Za-z0-9._%+-]+(?:@|%40)(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}")
+            .expect("valid pattern")
+    });
+    EMAIL.replace_all(input, "[email]").into_owned()
+}
+
 pub fn text(input: &str) -> String {
     let mut output = input.to_owned();
     for (pattern, replacement) in &RULES.patterns {
@@ -133,6 +146,22 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    #[test]
+    fn email_addresses_are_recognized() {
+        let cases = [
+            ("for a.b+c@mail.example.co.uk.", "for [email]."),
+            ("/users/ada%40example.com/edit", "/users/[email]/edit"),
+            (
+                "/.pnpm/express@5.1.0/index.js",
+                "/.pnpm/express@5.1.0/index.js",
+            ),
+            ("/@scope/pkg@1.0.0/a.js", "/@scope/pkg@1.0.0/a.js"),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(emails(text), expected);
+        }
+    }
 
     #[test]
     fn matches_the_shared_cases() {

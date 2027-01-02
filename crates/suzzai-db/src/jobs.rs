@@ -16,14 +16,16 @@ const MAX_ATTEMPTS: i32 = 10;
 pub enum Work {
     ProcessEvent { id: Uuid },
     Investigate { id: Uuid },
+    Notify { id: Uuid },
 }
 
-/// Which jobs to take. Investigations wait for an AI model for minutes, so
-/// they must not keep events from being processed.
+/// Which jobs to take. Investigations and notifications wait for other
+/// services, so they must not hold up events or each other.
 #[derive(Clone, Copy, Debug)]
 pub enum Lane {
     Events,
     Investigations,
+    Notifications,
 }
 
 #[derive(Debug)]
@@ -48,13 +50,20 @@ pub async fn claim(pool: &PgPool, lane: Lane) -> Result<Option<Job>> {
         "UPDATE jobs SET attempts = attempts + 1, locked_until = now() + interval '5 minutes'
          WHERE id = (
              SELECT id FROM jobs
-             WHERE failed_at IS NULL AND run_at <= now() AND (kind = 'investigate') = $1
+             WHERE failed_at IS NULL AND run_at <= now() AND $1 = CASE kind
+                   WHEN 'investigate' THEN 'investigations'
+                   WHEN 'notify' THEN 'notifications'
+                   ELSE 'events' END
                AND (locked_until IS NULL OR locked_until <= now())
              ORDER BY run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
          )
          RETURNING id, attempts, jsonb_build_object('kind', kind, 'payload', payload)",
     )
-    .bind(matches!(lane, Lane::Investigations))
+    .bind(match lane {
+        Lane::Events => "events",
+        Lane::Investigations => "investigations",
+        Lane::Notifications => "notifications",
+    })
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(id, attempts, work)| Job {

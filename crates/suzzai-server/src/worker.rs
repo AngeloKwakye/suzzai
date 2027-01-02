@@ -7,18 +7,20 @@ use suzzai_core::vault::Vault;
 use suzzai_db::{
     PgPool, cleanup, events, investigations,
     jobs::{self, Job, Lane, Work},
+    notifications,
 };
-use suzzai_providers::ai;
+use suzzai_providers::{ai, notify::Notifier};
 use tokio::{sync::watch, task::JoinSet, time};
 
-use crate::investigate;
+use crate::{investigate, notify};
 
 const IDLE_WAIT: Duration = Duration::from_secs(1);
 const ERROR_WAIT: Duration = Duration::from_secs(5);
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// Investigations mostly wait, so this doesn't depend on the concurrency.
+/// These mostly wait, so they don't depend on the concurrency.
 const CONCURRENT_INVESTIGATIONS: usize = 2;
+const CONCURRENT_NOTIFICATIONS: usize = 2;
 
 #[derive(Clone, Copy)]
 pub struct Settings {
@@ -34,7 +36,10 @@ pub struct Worker {
     /// returns. Later, a new one opens.
     pub reopen_days: u32,
     pub ai: ai::Client,
-    /// Decrypts the keys of AI providers.
+    pub notifier: Notifier,
+    /// Where people open the dashboard, for links in notifications.
+    pub public_url: String,
+    /// Decrypts the keys of AI providers and Slack webhooks.
     pub vault: Option<Vault>,
 }
 
@@ -46,6 +51,9 @@ pub async fn run(worker: Worker, settings: Settings, stop: watch::Receiver<bool>
     }
     for _ in 0..CONCURRENT_INVESTIGATIONS {
         tasks.spawn(worker.clone().work(Lane::Investigations, stop.clone()));
+    }
+    for _ in 0..CONCURRENT_NOTIFICATIONS {
+        tasks.spawn(worker.clone().work(Lane::Notifications, stop.clone()));
     }
     tasks.spawn(clean_up(worker.db, settings.event_retention_days, stop));
     while let Some(result) = tasks.join_next().await {
@@ -80,10 +88,16 @@ impl Worker {
             Err(error) => {
                 let again = jobs::retry_later(&self.db, &job, &error).await?;
                 tracing::warn!(job = %job.id, attempts = job.attempts, again, error, "a job failed");
-                if let (false, Ok(Work::Investigate { id })) = (again, &job.work) {
-                    // Otherwise it would seem to run forever.
-                    let message = "Something went wrong on the server.";
-                    investigations::fail(&self.db, *id, message, Default::default()).await?;
+                // Otherwise these would seem to run forever.
+                match &job.work {
+                    Ok(Work::Investigate { id }) if !again => {
+                        let message = "Something went wrong on the server.";
+                        investigations::fail(&self.db, *id, message, Default::default()).await?;
+                    }
+                    Ok(Work::Notify { id }) if !again => {
+                        notifications::fail(&self.db, *id, None).await?;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -100,6 +114,9 @@ impl Worker {
             }
             Work::Investigate { id } => {
                 investigate::run(&self.db, &self.ai, self.vault, *id, job.attempts).await
+            }
+            Work::Notify { id } => {
+                notify::run(&self.db, &self.notifier, self.vault, &self.public_url, *id).await
             }
         }
     }

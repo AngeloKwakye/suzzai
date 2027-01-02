@@ -8,6 +8,7 @@ mod events;
 mod incidents;
 mod issues;
 mod members;
+mod notifications;
 mod organizations;
 
 use axum::{
@@ -66,6 +67,16 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             post(incidents::investigate),
         )
         .route("/ai", get(ai::show).post(ai::save).delete(ai::remove))
+        .route("/notifications", get(notifications::show))
+        .route("/notifications/destinations", post(notifications::create))
+        .route(
+            "/notifications/destinations/{destination}",
+            post(notifications::update).delete(notifications::remove),
+        )
+        .route(
+            "/notifications/destinations/{destination}/test",
+            post(notifications::test),
+        )
         .route("/members", get(members::index))
         .route(
             "/members/{user}",

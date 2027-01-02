@@ -5,7 +5,7 @@ suzzai is a modular monolith: one Rust binary and PostgreSQL.
 ## What exists now
 
 ```text
-Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worker ──► AI provider (optional)
+Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worker ──► AI provider, Slack, email (optional)
                    ├─ /         dashboard pages (Inertia)
                    ├─ /assets   dashboard files embedded in the binary
                    └─ /api/v1   receives events, reports health
@@ -14,9 +14,9 @@ Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worke
 | Path | Contents |
 |---|---|
 | `crates/suzzai-server` | HTTP server and the `suzzai` command. Also a library, so other binaries can extend it. |
-| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction, grouping, incident rules, AI prompt and answer checks, encryption |
+| `crates/suzzai-core` | Domain rules: roles, input checks, tokens, password hashing, event format, redaction, grouping, incident rules, AI prompt and answer checks, what notifications say, encryption |
 | `crates/suzzai-db` | Database access, migrations and the job queue |
-| `crates/suzzai-providers` | Connections to AI providers. Slack and email will follow. |
+| `crates/suzzai-providers` | Connections to AI providers, Slack and mail servers |
 | `apps/dashboard` | Vue 3 dashboard using Inertia and vael-ui |
 | `packages/` | Node.js and Laravel SDKs, and the event contract they share with the server |
 | `examples/` | Applications that use the SDKs, and the end-to-end check |
@@ -27,7 +27,7 @@ Browser, SDKs ──► suzzai serve ──► PostgreSQL ◄── suzzai worke
 | Command | Purpose |
 |---|---|
 | `suzzai serve` | Run the API and dashboard |
-| `suzzai worker` | Process events, run AI investigations and delete expired data |
+| `suzzai worker` | Process events, run AI investigations, send notifications and delete expired data |
 | `suzzai migrate` | Apply database migrations and exit |
 | `suzzai reset-password <email>` | Give a user a new random password and log them out everywhere |
 | `suzzai healthcheck` | Succeed if the local server is ready |
@@ -54,6 +54,14 @@ The [telemetry specification](TELEMETRY_SPEC.md) describes the API.
 
 [AI investigation](AI_INVESTIGATION.md) describes the rules and limits. If you change the prompt, the data in it or the schema, increase `PROMPT_VERSION`, which is saved with every investigation.
 
+### Notifications
+
+1. When an incident opens or reopens, or an investigation finishes, a notification and its job are saved for each destination that wants to know. This happens in the same transaction, so none is lost or created twice.
+2. Separate tasks in the worker send them, two at a time.
+3. `suzzai-core` writes one neutral message (`report.rs`), and `suzzai-providers` lays it out for Slack or email. To add a channel, add a module under `notify/`, and extend `Address` and the `channel` columns.
+
+[Notifications](NOTIFICATIONS.md) describes the rules.
+
 ### Dashboard pages
 
 A Rust handler loads the data for a page and calls `inertia.render("PageName", props)`. That renders `apps/dashboard/src/pages/PageName.vue` with those props. The first visit returns HTML with the props embedded, and later visits return JSON. Sign-in and access checks therefore belong in the Rust handlers.
@@ -77,7 +85,7 @@ Handlers state who may use them through their arguments:
 | View applications and members | Yes | Yes | Yes |
 | View, handle and investigate incidents | Yes | Yes | Yes |
 | Manage applications, environments and keys | Yes | Yes | No |
-| Set up AI investigation | Yes | Yes | No |
+| Set up AI investigation and notifications | Yes | Yes | No |
 | Invite, change and remove admins and members | Yes | Yes | No |
 | Invite, change and remove owners | Yes | No | No |
 
@@ -85,9 +93,3 @@ Handlers state who may use them through their arguments:
 
 - `GET /api/v1/health/live`: the process is running.
 - `GET /api/v1/health/ready`: the database is reachable and has every migration this build needs. Otherwise returns 503 with the reason.
-
-## Planned for V1
-
-```text
-suzzai worker ──► notifications by Slack and email
-```

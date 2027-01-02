@@ -18,7 +18,8 @@ This project follows [Semantic Versioning](https://semver.org).
 - Events with the same cause are grouped into issues.
 - Incidents that can be assigned, resolved and reopened, with a timeline.
 - AI investigation of incidents with Anthropic, OpenAI or any OpenAI-compatible server, such as Ollama.
-- `SUZZAI_ENCRYPTION_KEY`, needed to save API keys of AI providers.
+- `SUZZAI_ENCRYPTION_KEY`, needed to save API keys of AI providers and Slack webhooks.
+- Notifications about incidents and finished investigations, by Slack and email.
 
 ### Changed
 

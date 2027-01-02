@@ -37,6 +37,11 @@
       "expected": "jwt [redacted] rejected"
     },
     {
+      "name": "JSON web token attached to other text",
+      "input": "app.example.jwt_eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl",
+      "expected": "app.example.jwt_[redacted]"
+    },
+    {
       "name": "suzzai key",
       "input": "key szi_0123456789abcdef0123456789abcdef used",
       "expected": "key [redacted] used"

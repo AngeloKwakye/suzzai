@@ -12,6 +12,8 @@ export function useServerForm<T extends Values>(
   url: string | (() => string),
   defaultValues: T,
   onSuccess?: (page: Page) => void,
+  /** Turns what the fields hold into what the server expects. */
+  transform: (values: T) => Values = (values) => values,
 ) {
   return useForm<T>({
     validate: {},
@@ -20,7 +22,7 @@ export function useServerForm<T extends Values>(
       new Promise<void>((resolve) => {
         router.post(
           typeof url === "string" ? url : url(),
-          { ...values },
+          { ...transform(values as T) },
           {
             preserveScroll: true,
             onSuccess,

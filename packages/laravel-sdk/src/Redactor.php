@@ -21,7 +21,7 @@ final class Redactor
         '~([A-Za-z][A-Za-z0-9+.-]{0,20}://[^\s:/@]{0,256}):[^\s/]{1,1024}@~u' => '$1:[redacted]@',
         '~(bearer\s+)[A-Za-z0-9._\~+/=-]{8,}~iu' => '$1[redacted]',
         // JSON web tokens.
-        '/eyJ[A-Za-z0-9_-]{5,1000}\.[A-Za-z0-9_-]{5,8000}\.[A-Za-z0-9_-]*/u' => self::REDACTED,
+        '/(?<![A-Za-z0-9_-])(?=([A-Za-z0-9_-]*?)eyJ)\1eyJ(?=([A-Za-z0-9_-]{5,}))\2\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/u' => '$1'.self::REDACTED,
         // Keys with a well-known prefix.
         '/szi_[0-9a-f]{20,}|sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|[srp]k_(?:live|test)_[A-Za-z0-9]{10,}/u' => self::REDACTED,
         // Values assigned to a name that sounds secret. The value can't start

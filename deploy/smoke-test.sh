@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 export POSTGRES_PASSWORD=smoketest
 export SUZZAI_ENCRYPTION_KEY=00000000000000000000000000000000000000000000000000000000000000ff
 export SUZZAI_BIND=127.0.0.1 SUZZAI_PORT="${SMOKE_PORT:-18080}"
+# verify.mjs plays the mail server.
+export SUZZAI_SMTP_URL="smtp://host.docker.internal:${SMOKE_MAIL_PORT:-18025}"
+export SUZZAI_MAIL_FROM="suzzai <alerts@example.com>"
 base="http://127.0.0.1:$SUZZAI_PORT"
 compose() { docker compose --env-file /dev/null -p suzzai-smoke -f compose.yml "$@"; }
 cleanup() {
@@ -28,7 +31,7 @@ echo "$page" | grep -q '"component":"Status"'
 script=$(echo "$page" | grep -o '/assets/index-[^"]*\.js' | head -1)
 curl -fsS "$base$script" >/dev/null
 
-node examples/verify.mjs "$base" "$@"
+MAIL_PORT="${SMOKE_MAIL_PORT:-18025}" node examples/verify.mjs "$base" "$@"
 
 # Losing the database must make the server unready, not crash it.
 compose stop postgres >/dev/null

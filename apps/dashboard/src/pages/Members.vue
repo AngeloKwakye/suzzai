@@ -158,7 +158,7 @@ function revoke(invitation: Invitation) {
     <FormDialog
       v-model:open="inviting"
       title="Invite someone"
-      description="You'll get a link to send them. suzzai doesn't send email yet."
+      description="You'll get a link to send them. suzzai doesn't send it for you."
       submit-label="Create link"
       :submitting="inviteForm.submitting.value"
       @submit="inviteForm.handleSubmit"
